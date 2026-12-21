@@ -1,3 +1,5 @@
+import { oauthSchema } from "./oauth.ts"
+import { seed } from "./inventory.ts"
 import { randomBytes, createHash, randomUUID, scrypt, timingSafeEqual } from "node:crypto"
 import { mkdirSync } from "node:fs"
 import { Pool } from "pg"
@@ -12,7 +14,13 @@ export async function database(url = process.env.DATABASE_URL, memory = false) {
   let run: <T>(fn: Task<T>) => Promise<T>
   let close: () => Promise<void>
   if (url) {
-    const pool = new Pool({ connectionString: url, max: 8, connectionTimeoutMillis: 5000 })
+    const pool = new Pool({
+      connectionString: url,
+      max: 6,
+      enableChannelBinding: true,
+      connectionTimeoutMillis: 15000,
+      statement_timeout: 15000,
+    })
     pool.on("error", () => console.error("Database connection dropped"))
     run = async (fn) => {
       const client = await pool.connect()
@@ -41,12 +49,16 @@ export async function database(url = process.env.DATABASE_URL, memory = false) {
   }
   await run(async (q) => {
     await q("SELECT pg_advisory_xact_lock(77123)")
-    for (const statement of schema.split(";").filter((s) => s.trim())) await q(statement)
+    for (const statement of (schema + oauthSchema).split(";").filter((s) => s.trim()))
+      await q(statement)
+    await seed(q)
   })
   return { run, close }
 }
 export type DB = Awaited<ReturnType<typeof database>>
 const schema = `
+ CREATE TABLE IF NOT EXISTS deployment_route(id integer PRIMARY KEY CHECK(id=1),phase text NOT NULL CHECK(phase IN ('local','primary','frozen')));
+ INSERT INTO deployment_route VALUES(1,'local') ON CONFLICT DO NOTHING;
  CREATE TABLE IF NOT EXISTS accounts (
  id uuid PRIMARY KEY, email text UNIQUE, password text, profile jsonb NOT NULL,
  state jsonb NOT NULL, share_hash text UNIQUE, share_expiry timestamptz,

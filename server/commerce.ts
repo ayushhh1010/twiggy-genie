@@ -1,9 +1,9 @@
+import { cartInventory } from "./inventory.ts"
 import { randomUUID } from "node:crypto"
 import { z } from "zod"
 import {
-  byId,
-  lookup,
   conflict,
+  filters,
   travel,
   Rule,
   search,
@@ -55,6 +55,9 @@ const edit = z
     mode: z.enum(["add", "set", "replace"]).default("add"),
     replace_dish_id: id.optional().describe("Old line for atomic replacement"),
     version: z.int().optional(),
+    constraints: filters
+      .optional()
+      .describe("Additional limits for this edit. max_price caps the full cart."),
   })
   .strict()
 const previewSchema = cartSchema.extend({
@@ -92,16 +95,14 @@ export const specs = {
   ],
   place_order: [
     approval,
-    orderSchema
-      .partial()
-      .extend({
-        status: z.enum([...stages, "AWAITING_CONFIRMATION"]),
-        cart: cartSchema,
-        address: z.string(),
-        second_confirmation_required: z.boolean(),
-        confirmation_id: z.string().optional(),
-        expires_at: z.string().optional(),
-      }),
+    orderSchema.partial().extend({
+      status: z.enum([...stages, "AWAITING_CONFIRMATION"]),
+      cart: cartSchema,
+      address: z.string(),
+      second_confirmation_required: z.boolean(),
+      confirmation_id: z.string().optional(),
+      expires_at: z.string().optional(),
+    }),
     "Only after an explicit yes. Above INR 2000 relay the second preview and wait for another yes before calling again with the new ID.",
   ],
   track_order: [byOrder, orderSchema, "Track an order owned by this user."],
@@ -123,17 +124,20 @@ export type State = {
     version: number
   }
 }
-export function cart(a: Account): Cart {
+export async function cart(q: Query, a: Account): Promise<Cart> {
+  const available = await cartInventory(
+    q,
+    a.profile.city,
+    a.state.lines.map((l) => l.id),
+  )
   const items = a.state.lines.map((line) => {
-    const d = byId.get(line.id)
-    if (!d) throw new Rule("Item no longer available")
-    const r = lookup(d.restaurant_id, a.profile)
+    const { dish: d, venue: r } = available.get(line.id)!
     const why = conflict(d, a.profile)
     if (why) throw new Rule(why)
     if (!r.is_open) throw new Rule("Restaurant is closed")
     return { ...d, quantity: line.quantity, eta_minutes: d.prep_minutes + travel(r, a.profile) }
   })
-  const r = items.length ? lookup(items[0].restaurant_id, a.profile) : null
+  const r = items.length ? available.get(items[0].id)!.venue : null
   if (items.some((d) => d.restaurant_id !== r?.id)) throw new Rule("Choose one restaurant per cart")
   const total = items.reduce((sum, d) => sum + d.quantity * d.price, 0)
   if (total > a.profile.budget)
@@ -160,10 +164,10 @@ export function invalidate(a: Account) {
   delete a.state.approval
   delete a.state.chat
 }
-export function change(a: Account, f: z.infer<typeof edit>) {
+export async function change(q: Query, a: Account, f: z.infer<typeof edit>) {
   if (f.version !== undefined && f.version !== a.state.version)
     throw new Rule("Cart changed. Refresh and retry.", 409)
-  const d = byId.get(f.dish_id)
+  const d = (await cartInventory(q, a.profile.city, [f.dish_id])).get(f.dish_id)?.dish
   if (!d || (f.restaurant_id && d.restaurant_id !== f.restaurant_id))
     throw new Rule("Unknown dish", 404)
   const old = f.mode === "replace" ? f.replace_dish_id : d.id
@@ -176,13 +180,35 @@ export function change(a: Account, f: z.infer<typeof edit>) {
   else if (count) a.state.lines.push({ id: d.id, quantity: count })
   if (a.state.lines.some((l) => l.quantity > 50)) throw new Rule("Maximum 50 of each dish")
   invalidate(a)
-  return cart(a)
+  const updated = await cart(q, a)
+  const caps = f.constraints
+  if (count && caps) {
+    if (
+      updated.total > (caps.max_price ?? Infinity) ||
+      updated.eta_minutes > (caps.max_eta_minutes ?? Infinity)
+    )
+      throw new Rule("This cart exceeds your requested price or delivery limit.")
+    for (const line of updated.items) {
+      if (
+        (caps.veg && line.veg_type !== "veg") ||
+        conflict(line, {
+          ...a.profile,
+          diet: caps.diet ?? a.profile.diet,
+          allergens: caps.exclude_allergens ?? [],
+        })
+      )
+        throw new Rule("Cart conflicts with your dietary request.")
+    }
+    if (d.spice_level < (caps.min_spice ?? 0) || d.spice_level > (caps.max_spice ?? 5))
+      throw new Rule("This dish no longer matches your spice preference.")
+  }
+  return updated
 }
 function snapshot(c: Cart, address: string) {
   return hash(JSON.stringify([c, address]))
 }
-function preview(a: Account, second = false) {
-  const c = cart(a)
+async function preview(q: Query, a: Account, second = false) {
+  const c = await cart(q, a)
   if (!c.items.length) throw new Rule("Cart is empty")
   const address = a.profile.address || a.profile.city
   const confirmation_id = secret(),
@@ -203,7 +229,7 @@ function preview(a: Account, second = false) {
 }
 async function place(q: Query, a: Account, token: string) {
   const pin = a.state.approval
-  const c = cart(a),
+  const c = await cart(q, a),
     address = a.profile.address || a.profile.city
   if (
     !pin ||
@@ -214,7 +240,7 @@ async function place(q: Query, a: Account, token: string) {
   )
     throw new Rule("Invalid or expired confirmation. Preview your cart again.", 409)
   if (c.total > 2000 && !pin.second) {
-    const { confirmation_id, expires_at } = preview(a, true)
+    const { confirmation_id, expires_at } = await preview(q, a, true)
     return {
       status: "AWAITING_CONFIRMATION",
       cart: c,
@@ -239,17 +265,17 @@ async function place(q: Query, a: Account, token: string) {
 async function execute(q: Query, a: Account, name: Tool, args: unknown) {
   switch (name) {
     case "search_restaurants":
-      return search(a.profile, searchIn.parse(args))
+      return search(q, a.profile, searchIn.parse(args))
     case "get_menu":
-      return menu(a.profile, menuIn.parse(args))
+      return menu(q, a.profile, menuIn.parse(args))
     case "view_cart":
       empty.parse(args)
-      return cart(a)
+      return cart(q, a)
     case "add_to_cart":
-      return change(a, edit.parse(args))
+      return change(q, a, edit.parse(args))
     case "preview_order":
       empty.parse(args)
-      return preview(a)
+      return preview(q, a)
     case "place_order":
       return place(q, a, approval.parse(args).confirmation_id)
     case "track_order":

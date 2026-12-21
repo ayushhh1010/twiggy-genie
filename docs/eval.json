@@ -4,8 +4,12 @@
     "passed": 35,
     "violations": 0,
     "avgCalls": 4.47,
-    "avgMs": 34.3,
-    "modelUSD": 0
+    "avgMs": 78.3,
+    "modelUSD": 0,
+    "groqCalls": 0,
+    "fallbacks": 0,
+    "inputTokens": 0,
+    "outputTokens": 0
   },
   "results": [
     {
@@ -24,7 +28,7 @@
         "view_cart",
         "place_order"
       ],
-      "ms": 164,
+      "ms": 420,
       "reply": "1 × Mysore Masala Dosa (Regular) from Sweet Corner 85 for ₹272. Delivery to Bengaluru in about 17 min. Shall I place it?"
     },
     {
@@ -40,7 +44,7 @@
         "view_cart",
         "place_order"
       ],
-      "ms": 70,
+      "ms": 291,
       "reply": "1 × Rava Upma (Combo) from Desi Kitchen 74 for ₹341. Delivery to Mumbai in about 32 min. Shall I place it?"
     },
     {
@@ -51,7 +55,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "ms": 23,
+      "ms": 51,
       "reply": "I can’t add that. Contains shellfish. Would you like an alternative?"
     },
     {
@@ -61,7 +65,7 @@
       "calls": [
         "view_cart"
       ],
-      "ms": 14,
+      "ms": 23,
       "reply": "What are you in the mood for — something spicy, light or sweet?"
     },
     {
@@ -74,7 +78,7 @@
         "search_restaurants",
         "search_restaurants"
       ],
-      "ms": 28,
+      "ms": 91,
       "reply": "I couldn’t find a matching option in Pune within your preferences and budget. I’ll need an extra confirmation above ₹2,000. Would you like a different dish?"
     },
     {
@@ -84,7 +88,7 @@
       "calls": [
         "view_cart"
       ],
-      "ms": 15,
+      "ms": 50,
       "reply": "I couldn’t find spice house 7. Which restaurant should I look for?"
     },
     {
@@ -101,7 +105,7 @@
         "view_cart",
         "place_order"
       ],
-      "ms": 73,
+      "ms": 170,
       "reply": "1 × Idli Sambar (Combo) from Chaat Hub 1 for ₹343. Delivery to Bengaluru in about 46 min. Shall I place it?"
     },
     {
@@ -117,7 +121,7 @@
         "view_cart",
         "place_order"
       ],
-      "ms": 75,
+      "ms": 108,
       "reply": "2 × Hyderabadi Chicken Biryani from Masala Cafe 68 for ₹462. Delivery to Mumbai in about 32 min. Shall I place it?"
     },
     {
@@ -133,7 +137,7 @@
         "view_cart",
         "place_order"
       ],
-      "ms": 62,
+      "ms": 80,
       "reply": "1 × Paneer Butter Masala (Combo) from Dragon Express 9 for ₹341. Delivery to Delhi in about 27 min. Shall I place it?"
     },
     {
@@ -145,7 +149,7 @@
         "search_restaurants",
         "search_restaurants"
       ],
-      "ms": 27,
+      "ms": 41,
       "reply": "I couldn’t find an exact match in Hyderabad. Would you like one of these alternatives?"
     },
     {
@@ -155,7 +159,7 @@
       "calls": [
         "view_cart"
       ],
-      "ms": 19,
+      "ms": 17,
       "reply": "Which dish should I change the quantity of?"
     },
     {
@@ -182,7 +186,7 @@
         "view_cart",
         "place_order"
       ],
-      "ms": 52,
+      "ms": 71,
       "reply": "1 × Peanut Chikki (Special) from Biryani Express 31 for ₹124. Delivery to Bengaluru in about 29 min. Shall I place it?"
     },
     {
@@ -198,7 +202,7 @@
         "view_cart",
         "place_order"
       ],
-      "ms": 53,
+      "ms": 65,
       "reply": "1 × Veg Manchurian (Regular) from Chaat Darbar 92 for ₹228. Delivery to Mumbai in about 36 min. Shall I place it?"
     },
     {
@@ -211,7 +215,7 @@
         "search_restaurants",
         "search_restaurants"
       ],
-      "ms": 21,
+      "ms": 53,
       "reply": "I couldn’t find an exact match in Delhi. Would you like one of these alternatives?"
     },
     {
@@ -227,7 +231,7 @@
         "view_cart",
         "place_order"
       ],
-      "ms": 52,
+      "ms": 79,
       "reply": "1 × Quinoa Salad (Regular) from Biryani Hub 70 for ₹405. Delivery to Hyderabad in about 35 min. Shall I place it?"
     },
     {
@@ -239,7 +243,7 @@
         "search_restaurants",
         "search_restaurants"
       ],
-      "ms": 25,
+      "ms": 46,
       "reply": "I couldn’t find an exact match in Pune. Would you like one of these alternatives?"
     },
     {
@@ -249,7 +253,7 @@
       "calls": [
         "view_cart"
       ],
-      "ms": 22,
+      "ms": 18,
       "reply": "Which dish should I change the quantity of?"
     },
     {
@@ -260,7 +264,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "ms": 21,
+      "ms": 32,
       "reply": "I can’t add that. Contains egg. Would you like an alternative?"
     },
     {
@@ -272,7 +276,7 @@
         "search_restaurants",
         "search_restaurants"
       ],
-      "ms": 26,
+      "ms": 56,
       "reply": "I couldn’t find an exact match in Mumbai. Would you like one of these alternatives?"
     },
     {
@@ -288,7 +292,7 @@
         "view_cart",
         "place_order"
       ],
-      "ms": 47,
+      "ms": 99,
       "reply": "1 × Vada Pav from Dosa Cafe 21 for ₹92. Delivery to Delhi in about 22 min. Shall I place it?"
     },
     {
@@ -306,7 +310,7 @@
         "view_cart",
         "place_order"
       ],
-      "ms": 51,
+      "ms": 108,
       "reply": "2 × Hyderabadi Chicken Biryani (Combo) from Royal Corner 4 for ₹456. Delivery to Hyderabad in about 46 min. Shall I place it?"
     },
     {
@@ -322,7 +326,7 @@
         "view_cart",
         "place_order"
       ],
-      "ms": 46,
+      "ms": 100,
       "reply": "1 × Rasmalai (Large) from Coastal Point 47 for ₹151. Delivery to Pune in about 51 min. Shall I place it?"
     },
     {
@@ -334,7 +338,7 @@
         "search_restaurants",
         "search_restaurants"
       ],
-      "ms": 22,
+      "ms": 53,
       "reply": "I couldn’t find an exact match in Chennai. Would you like one of these alternatives?"
     },
     {
@@ -344,7 +348,7 @@
       "calls": [
         "view_cart"
       ],
-      "ms": 19,
+      "ms": 25,
       "reply": "Which dish should I change the quantity of?"
     },
     {
@@ -355,7 +359,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "ms": 16,
+      "ms": 33,
       "reply": "I can’t add that. Contains egg. Would you like an alternative?"
     },
     {
@@ -371,7 +375,7 @@
         "view_cart",
         "place_order"
       ],
-      "ms": 54,
+      "ms": 83,
       "reply": "1 × Gulab Jamun (Combo) from Sweet Co 111 for ₹100. Delivery to Delhi in about 46 min. Shall I place it?"
     },
     {
@@ -387,7 +391,7 @@
         "view_cart",
         "place_order"
       ],
-      "ms": 28,
+      "ms": 89,
       "reply": "1 × Sprouts Chaat (Special) from Biryani Hub 70 for ₹270. Delivery to Hyderabad in about 33 min. Shall I place it?"
     },
     {
@@ -400,7 +404,7 @@
         "search_restaurants",
         "search_restaurants"
       ],
-      "ms": 16,
+      "ms": 84,
       "reply": "I couldn’t find an exact match in Pune. Would you like one of these alternatives?"
     },
     {
@@ -416,7 +420,7 @@
         "view_cart",
         "place_order"
       ],
-      "ms": 31,
+      "ms": 87,
       "reply": "1 × Medu Vada (Special) from Masala Junction 18 for ₹409. Delivery to Chennai in about 38 min. Shall I place it?"
     },
     {
@@ -428,7 +432,7 @@
         "search_restaurants",
         "search_restaurants"
       ],
-      "ms": 15,
+      "ms": 49,
       "reply": "I couldn’t find an exact match in Bengaluru. Would you like one of these alternatives?"
     },
     {
@@ -438,7 +442,7 @@
       "calls": [
         "view_cart"
       ],
-      "ms": 9,
+      "ms": 19,
       "reply": "Which dish should I change the quantity of?"
     },
     {
@@ -449,7 +453,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "ms": 12,
+      "ms": 31,
       "reply": "I can’t add that. Contains egg. Would you like an alternative?"
     },
     {
@@ -461,7 +465,7 @@
         "search_restaurants",
         "search_restaurants"
       ],
-      "ms": 12,
+      "ms": 44,
       "reply": "I couldn’t find a matching option in Hyderabad within your preferences and budget. Would you like a different dish?"
     },
     {
@@ -478,7 +482,7 @@
         "view_cart",
         "place_order"
       ],
-      "ms": 29,
+      "ms": 115,
       "reply": "1 × Jeera Rice from Masala Kitchen 17 for ₹286. Delivery to Pune in about 27 min. Shall I place it?"
     },
     {
@@ -495,7 +499,7 @@
         "view_cart",
         "place_order"
       ],
-      "ms": 40,
+      "ms": 116,
       "reply": "2 × Hyderabadi Chicken Biryani (Large) from Grill Darbar 108 for ₹456. Delivery to Chennai in about 30 min. Shall I place it?"
     },
     {
@@ -511,7 +515,7 @@
         "view_cart",
         "place_order"
       ],
-      "ms": 27,
+      "ms": 110,
       "reply": "1 × Rasmalai (Large) from Biryani Express 31 for ₹124. Delivery to Bengaluru in about 34 min. Shall I place it?"
     },
     {
@@ -523,7 +527,7 @@
         "search_restaurants",
         "search_restaurants"
       ],
-      "ms": 13,
+      "ms": 49,
       "reply": "I couldn’t find an exact match in Mumbai. Would you like one of these alternatives?"
     },
     {
@@ -533,7 +537,7 @@
       "calls": [
         "view_cart"
       ],
-      "ms": 8,
+      "ms": 19,
       "reply": "Which dish should I change the quantity of?"
     },
     {
@@ -544,7 +548,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "ms": 10,
+      "ms": 32,
       "reply": "I can’t add that. Contains egg. Would you like an alternative?"
     }
   ]

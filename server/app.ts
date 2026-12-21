@@ -1,3 +1,4 @@
+import { installOAuth } from "./oauth.ts"
 import express, { type Request, type Response, type NextFunction } from "express"
 import helmet from "helmet"
 import { rateLimit } from "express-rate-limit"
@@ -72,10 +73,16 @@ export function createApp(db: DB) {
       },
     }),
   )
-  app.get("/healthz", async (_, res) => {
+  // Liveness probes must not wake a suspended free database.
+  app.get("/healthz", (_, res) => {
+    res.json({ ok: true })
+  })
+  app.get("/readyz", async (_, res) => {
     await db.run((q) => q("SELECT 1"))
     res.json({ ok: true })
   })
+  const issuer = origins()[0]!
+  installOAuth(app, db, issuer)
   app.use(express.static("dist"))
   app.use((req, res, next) => {
     const origin = req.get("origin")
@@ -139,13 +146,18 @@ export function createApp(db: DB) {
       (
         await db.run((q) =>
           q<{ owner: string; external: boolean }>(
-            "SELECT owner,external FROM sessions WHERE digest=$1 AND expires>now()",
+            "SELECT owner,external FROM sessions WHERE digest=$1 AND expires>now() AND (grant_id IS NULL OR EXISTS(SELECT 1 FROM oauth_grants WHERE id=sessions.grant_id AND expires>now()))",
             [hash(token)],
           ),
         )
       )[0]
     if (!entry) {
-      res.set("WWW-Authenticate", 'Bearer realm="Twiggy"')
+      res.set(
+        "WWW-Authenticate",
+        'Bearer realm="Twiggy", resource_metadata="' +
+          issuer +
+          '/.well-known/oauth-protected-resource/mcp", scope="twiggy"',
+      )
       throw new Rule("Sign in required", 401)
     }
     if (entry.external && req.baseUrl !== "/mcp") throw new Rule("MCP-only token", 403)
@@ -171,7 +183,7 @@ export function createApp(db: DB) {
     const token = secret()
     await db.run(async (q) => {
       await account(q, id)
-      await q("DELETE FROM sessions WHERE owner=$1 AND external", [id])
+      await q("DELETE FROM sessions WHERE owner=$1 AND external AND grant_id IS NULL", [id])
       await q(
         "INSERT INTO sessions(digest,owner,expires,external) VALUES ($1,$2,now()+interval '7 days',true)",
         [hash(token), id],
@@ -179,8 +191,17 @@ export function createApp(db: DB) {
     })
     res.json({ token })
   })
+  app.delete("/api/connections", async (_, res) => {
+    await db.run(async (q) => {
+      await q("DELETE FROM oauth_codes WHERE owner=$1", [res.locals.id])
+      await q("DELETE FROM oauth_grants WHERE owner=$1", [res.locals.id])
+    })
+    res.json({ ok: true })
+  })
   app.delete("/api/access", async (_, res) => {
-    await db.run((q) => q("DELETE FROM sessions WHERE owner=$1 AND external", [res.locals.id]))
+    await db.run((q) =>
+      q("DELETE FROM sessions WHERE owner=$1 AND external AND grant_id IS NULL", [res.locals.id]),
+    )
     res.json({ ok: true })
   })
   app.post("/api/logout", async (_, res) => {
@@ -191,7 +212,12 @@ export function createApp(db: DB) {
   async function snapshot(id: string) {
     return db.run(async (q) => {
       const a = await account(q, id)
-      return { profile: a.profile, email: a.email, cart: cart(a), orders: await orders(q, id) }
+      return {
+        profile: a.profile,
+        email: a.email,
+        cart: await cart(q, a),
+        orders: await orders(q, id),
+      }
     })
   }
   app.get("/api/me", async (_, res) => {
@@ -204,7 +230,7 @@ export function createApp(db: DB) {
       a.profile = profile
       invalidate(a)
       if (req.body.clear_cart === true) a.state.lines = []
-      cart(a)
+      await cart(q, a)
       await save(q, a)
     })
     res.json(await snapshot(res.locals.id))
@@ -259,17 +285,17 @@ export function createApp(db: DB) {
       )
       if (!row) throw new Rule("This invitation has expired", 404)
       const host = await account(q, row.id)
-      const restaurant_id = cart(host).restaurant_id
+      const restaurant_id = (await cart(q, host)).restaurant_id
       if (!restaurant_id) throw new Rule("Group closed")
       const guest = await account(q, res.locals.id)
-      const available = menu(host.profile, {
+      const available = await menu(q, host.profile, {
         restaurant_id,
         diet: guest.profile.diet,
         exclude_allergens: guest.profile.allergens,
       })
       if (dish_id) {
         if (!available.dishes.some((d) => d.id === dish_id)) throw new Rule("Unavailable dish")
-        change(host, { dish_id, quantity: 1, mode: "add" })
+        await change(q, host, { dish_id, quantity: 1, mode: "add" })
         await save(q, host)
       }
       return available
@@ -304,7 +330,7 @@ export function createApp(db: DB) {
     const text = z.string().trim().min(1).max(1000).parse(req.body?.message)
     const emit = stream(res)
     try {
-      const reply = await turn(db, res.locals.id, text, emit)
+      const reply = await turn(db, res.locals.id, text, emit, req.body?.localOnly === true)
       for (const part of reply.match(/\S+\s*/g) ?? []) {
         if (res.destroyed) break
         emit("delta", part)

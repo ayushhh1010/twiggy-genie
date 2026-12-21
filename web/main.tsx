@@ -60,6 +60,7 @@ function App() {
   const [panel, setPanel] = useState<Panel>()
   const [error, notice] = useState("")
   const [input, setInput] = useState("")
+  const [localOnly, setLocalOnly] = useState(() => localStorage.getItem("twiggy-local") === "true")
   const [messages, setMessages] = useState<Message[]>([])
   const [sending, busy] = useState(false)
   const [listening, record] = useState(false)
@@ -116,7 +117,7 @@ function App() {
     const update = (m: Message) => setMessages([...before, m])
     update({ text: "" })
     try {
-      const answer = await chat(message, update, setMe)
+      const answer = await chat(message, update, setMe, localOnly)
       if (voice && window.speechSynthesis) {
         const reading = new SpeechSynthesisUtterance(answer)
         reading.lang = "en-IN"
@@ -377,6 +378,13 @@ function App() {
                             {m.trace.length} tool {m.trace.length === 1 ? "call" : "calls"}
                             <ChevronDown size={14} />
                           </summary>
+                          {m.model && (
+                            <p>
+                              {m.model.mode === "groq"
+                                ? "Groq · GPT-OSS 120B · " + m.model.ms + " ms"
+                                : "Local language fallback"}
+                            </p>
+                          )}
                           {m.trace.map((t, k) => (
                             <div key={k}>
                               <strong>{t.name}</strong> · {t.summary ?? "Running…"}{" "}
@@ -474,7 +482,17 @@ function App() {
             </form>
             <div className="foot row">
               <ShieldCheck size={14} />
-              Genie always asks before placing an order.
+              <label title="Allow Groq to interpret your food request and cart item names and quantities. Keep personal information out of chat.">
+                <input
+                  type="checkbox"
+                  checked={!localOnly}
+                  onChange={(e) => {
+                    setLocalOnly(!e.target.checked)
+                    localStorage.setItem("twiggy-local", String(!e.target.checked))
+                  }}
+                />{" "}
+                Share requests &amp; cart items with Groq AI
+              </label>
             </div>
           </div>
         </div>
@@ -512,8 +530,8 @@ function App() {
               <details className="access">
                 <summary>Connect an MCP client</summary>
                 <p>
-                  Use Streamable HTTP with a bearer token. This gives your assistant access to your
-                  cart and orders for seven days.
+                  Paste this URL into your assistant, choose OAuth and sign in to Twiggy. Allow only
+                  trusted assistants to manage your cart and simulated orders.
                 </p>
                 <input
                   aria-label="MCP endpoint"
@@ -521,6 +539,17 @@ function App() {
                   readOnly
                   onFocus={(e) => e.target.select()}
                 />
+                <button
+                  className="invite"
+                  onClick={() =>
+                    api("connections", undefined, "DELETE")
+                      .then(() => notice("OAuth access revoked"))
+                      .catch(fail)
+                  }
+                >
+                  Disconnect all OAuth assistants
+                </button>
+                <p>For clients that need a bearer header, generate a token valid for seven days.</p>
                 {access ? (
                   <>
                     <p>Copy your private token now. It won’t be displayed again.</p>

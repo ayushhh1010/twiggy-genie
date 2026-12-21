@@ -337,6 +337,12 @@ input::placeholder {
   color: white;
   background: #d74709;
 }
+.foot label,
+.foot input {
+  cursor: pointer;
+  vertical-align: middle;
+  accent-color: var(--accent, #bd4b20);
+}
 .foot {
   margin-top: 14px;
   color: #7c7874;

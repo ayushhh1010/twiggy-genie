@@ -28,6 +28,19 @@ export function parse(text: string) {
     .replace(/(\d),(\d{3})/g, "$1$2")
     .replace(/biryanis/g, "biryani")
     .replace(/dosas/g, "dosa")
+    .replace(
+      /\b(one|two|three|four|five|six|seven|eight|nine|ek|do|teen)\s+(?:hundred|sau)\b/g,
+      (_, n) => String(100 * quantities[n]),
+    )
+    .replace(/\b(\d+)\s*(?:rupaye|rupees|rs\.?)?\s*(?:ke neeche|se kam)\b/g, "under $1")
+    .replace(/\btwenty[- ]five minutes/g, "25 minutes")
+    .replace(/\bthirty minutes/g, "30 minutes")
+    .replace(/\b(?:masala dose|masala dosai)\b/g, "masala dosa")
+    .replace(
+      /\b(?:do|teen) (?=masala|dosa|biryani|paneer|idli|plate)/g,
+      (n) => String(quantities[n.trim()]) + " ",
+    )
+    .replace(/\b(?:a kick|extra hot|mirch wala)\b/g, "spicy")
     .replace(/rupees|\brs\.?/g, "₹")
     .replace(/bangalore/g, "bengaluru")
   const filters: Filters = {}
@@ -114,7 +127,10 @@ export function parse(text: string) {
   const count =
     food.match(
       /\b(?:for|make (?:that|it)|quantity|order|add|get me|send|want|give me)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten|ek|teen)\b(?!\s*(?:min|₹))/,
-    )?.[1] ?? food.match(/^(one|two|three|four|five|ten|ek|do|teen|\d+)\s+(?!min|₹|ke andar)/)?.[1]
+    )?.[1] ??
+    food.match(
+      /^(?:bhai |please )?(one|two|three|four|five|ten|ek|do|teen|\d+)\s+(?!min|₹|ke andar)/,
+    )?.[1]
   const quantity = count ? (quantities[count] ?? Number(count)) : undefined
   return {
     s,

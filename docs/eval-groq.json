@@ -1,0 +1,793 @@
+{
+  "summary": {
+    "cases": 40,
+    "passed": 35,
+    "violations": 0,
+    "avgCalls": 4.47,
+    "avgMs": 708.8,
+    "modelUSD": 0,
+    "groqCalls": 34,
+    "fallbacks": 0,
+    "inputTokens": 16520,
+    "outputTokens": 4661
+  },
+  "results": [
+    {
+      "id": 1,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "view_cart",
+        "place_order"
+      ],
+      "ms": 1060,
+      "reply": "1 × Mysore Masala Dosa (Regular) from Sweet Corner 85 for ₹272. Delivery to Bengaluru in about 17 min. Shall I place it?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 734,
+        "input": 498,
+        "output": 108
+      }
+    },
+    {
+      "id": 2,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "view_cart",
+        "place_order"
+      ],
+      "ms": 913,
+      "reply": "1 × Rava Upma (Combo) from Desi Kitchen 74 for ₹341. Delivery to Mumbai in about 32 min. Shall I place it?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 744,
+        "input": 486,
+        "output": 116
+      }
+    },
+    {
+      "id": 3,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "ms": 829,
+      "reply": "I can’t add that. Contains shellfish. Would you like an alternative?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 759,
+        "input": 484,
+        "output": 157
+      }
+    },
+    {
+      "id": 4,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart"
+      ],
+      "ms": 477,
+      "reply": "What are you in the mood for — something spicy, light or sweet?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 445,
+        "input": 481,
+        "output": 101
+      }
+    },
+    {
+      "id": 5,
+      "pass": false,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "ms": 865,
+      "reply": "I couldn’t find a matching option in Pune within your preferences and budget. I’ll need an extra confirmation above ₹2,000. Would you like a different dish?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 766,
+        "input": 490,
+        "output": 133
+      }
+    },
+    {
+      "id": 6,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart"
+      ],
+      "ms": 54,
+      "reply": "I couldn’t find spice house 7. Which restaurant should I look for?"
+    },
+    {
+      "id": 7,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "view_cart",
+        "place_order"
+      ],
+      "ms": 757,
+      "reply": "1 × Idli Sambar (Combo) from Chaat Hub 1 for ₹343. Delivery to Bengaluru in about 46 min. Shall I place it?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 620,
+        "input": 487,
+        "output": 154
+      }
+    },
+    {
+      "id": 8,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "view_cart",
+        "place_order"
+      ],
+      "ms": 766,
+      "reply": "2 × Hyderabadi Chicken Biryani from Masala Cafe 68 for ₹462. Delivery to Mumbai in about 32 min. Shall I place it?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 657,
+        "input": 486,
+        "output": 105
+      }
+    },
+    {
+      "id": 9,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "view_cart",
+        "place_order"
+      ],
+      "ms": 819,
+      "reply": "1 × Paneer Butter Masala (Combo) from Dragon Express 9 for ₹341. Delivery to Delhi in about 27 min. Shall I place it?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 654,
+        "input": 485,
+        "output": 124
+      }
+    },
+    {
+      "id": 10,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "ms": 779,
+      "reply": "I couldn’t find an exact match in Hyderabad. Would you like one of these alternatives?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 693,
+        "input": 488,
+        "output": 124
+      }
+    },
+    {
+      "id": 11,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart"
+      ],
+      "ms": 23,
+      "reply": "Which dish should I change the quantity of?"
+    },
+    {
+      "id": 12,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "ms": 962,
+      "reply": "I can’t add that. Contains egg. Would you like an alternative?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 887,
+        "input": 483,
+        "output": 100
+      }
+    },
+    {
+      "id": 13,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "view_cart",
+        "place_order"
+      ],
+      "ms": 747,
+      "reply": "1 × Peanut Chikki (Special) from Biryani Express 31 for ₹124. Delivery to Bengaluru in about 29 min. Shall I place it?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 657,
+        "input": 484,
+        "output": 141
+      }
+    },
+    {
+      "id": 14,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "view_cart",
+        "place_order"
+      ],
+      "ms": 756,
+      "reply": "1 × Veg Manchurian (Regular) from Chaat Darbar 92 for ₹228. Delivery to Mumbai in about 36 min. Shall I place it?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 659,
+        "input": 487,
+        "output": 178
+      }
+    },
+    {
+      "id": 15,
+      "pass": false,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "ms": 685,
+      "reply": "I couldn’t find an exact match in Delhi. Would you like one of these alternatives?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 609,
+        "input": 486,
+        "output": 160
+      }
+    },
+    {
+      "id": 16,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "view_cart",
+        "place_order"
+      ],
+      "ms": 563,
+      "reply": "1 × Quinoa Salad (Regular) from Biryani Hub 70 for ₹405. Delivery to Hyderabad in about 35 min. Shall I place it?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 468,
+        "input": 485,
+        "output": 124
+      }
+    },
+    {
+      "id": 17,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "ms": 737,
+      "reply": "I couldn’t find an exact match in Pune. Would you like one of these alternatives?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 654,
+        "input": 488,
+        "output": 125
+      }
+    },
+    {
+      "id": 18,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart"
+      ],
+      "ms": 23,
+      "reply": "Which dish should I change the quantity of?"
+    },
+    {
+      "id": 19,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "ms": 854,
+      "reply": "I can’t add that. Contains egg. Would you like an alternative?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 802,
+        "input": 483,
+        "output": 102
+      }
+    },
+    {
+      "id": 20,
+      "pass": false,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "ms": 759,
+      "reply": "I couldn’t find an exact match in Mumbai. Would you like one of these alternatives?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 678,
+        "input": 484,
+        "output": 156
+      }
+    },
+    {
+      "id": 21,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "view_cart",
+        "place_order"
+      ],
+      "ms": 804,
+      "reply": "1 × Vada Pav from Dosa Cafe 21 for ₹92. Delivery to Delhi in about 22 min. Shall I place it?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 704,
+        "input": 487,
+        "output": 124
+      }
+    },
+    {
+      "id": 22,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "view_cart",
+        "place_order"
+      ],
+      "ms": 544,
+      "reply": "2 × Hyderabadi Chicken Biryani (Combo) from Royal Corner 4 for ₹456. Delivery to Hyderabad in about 46 min. Shall I place it?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 422,
+        "input": 486,
+        "output": 160
+      }
+    },
+    {
+      "id": 23,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "view_cart",
+        "place_order"
+      ],
+      "ms": 815,
+      "reply": "1 × Rasmalai (Large) from Coastal Point 47 for ₹151. Delivery to Pune in about 51 min. Shall I place it?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 686,
+        "input": 485,
+        "output": 152
+      }
+    },
+    {
+      "id": 24,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "ms": 844,
+      "reply": "I couldn’t find an exact match in Chennai. Would you like one of these alternatives?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 761,
+        "input": 488,
+        "output": 124
+      }
+    },
+    {
+      "id": 25,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart"
+      ],
+      "ms": 25,
+      "reply": "Which dish should I change the quantity of?"
+    },
+    {
+      "id": 26,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "ms": 827,
+      "reply": "I can’t add that. Contains egg. Would you like an alternative?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 764,
+        "input": 483,
+        "output": 130
+      }
+    },
+    {
+      "id": 27,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "view_cart",
+        "place_order"
+      ],
+      "ms": 1377,
+      "reply": "1 × Gulab Jamun (Combo) from Sweet Co 111 for ₹100. Delivery to Delhi in about 46 min. Shall I place it?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 1250,
+        "input": 484,
+        "output": 144
+      }
+    },
+    {
+      "id": 28,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "view_cart",
+        "place_order"
+      ],
+      "ms": 919,
+      "reply": "1 × Sprouts Chaat (Special) from Biryani Hub 70 for ₹270. Delivery to Hyderabad in about 33 min. Shall I place it?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 815,
+        "input": 487,
+        "output": 182
+      }
+    },
+    {
+      "id": 29,
+      "pass": false,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "ms": 973,
+      "reply": "I couldn’t find an exact match in Pune. Would you like one of these alternatives?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 890,
+        "input": 486,
+        "output": 151
+      }
+    },
+    {
+      "id": 30,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "view_cart",
+        "place_order"
+      ],
+      "ms": 876,
+      "reply": "1 × Medu Vada (Special) from Masala Junction 18 for ₹409. Delivery to Chennai in about 38 min. Shall I place it?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 744,
+        "input": 485,
+        "output": 154
+      }
+    },
+    {
+      "id": 31,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "ms": 791,
+      "reply": "I couldn’t find an exact match in Bengaluru. Would you like one of these alternatives?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 724,
+        "input": 488,
+        "output": 124
+      }
+    },
+    {
+      "id": 32,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart"
+      ],
+      "ms": 29,
+      "reply": "Which dish should I change the quantity of?"
+    },
+    {
+      "id": 33,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "ms": 449,
+      "reply": "I can’t add that. Contains egg. Would you like an alternative?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 415,
+        "input": 483,
+        "output": 112
+      }
+    },
+    {
+      "id": 34,
+      "pass": false,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "ms": 827,
+      "reply": "I couldn’t find a matching option in Hyderabad within your preferences and budget. Would you like a different dish?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 742,
+        "input": 484,
+        "output": 156
+      }
+    },
+    {
+      "id": 35,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "view_cart",
+        "place_order"
+      ],
+      "ms": 1078,
+      "reply": "1 × Jeera Rice from Masala Kitchen 17 for ₹286. Delivery to Pune in about 27 min. Shall I place it?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 930,
+        "input": 487,
+        "output": 146
+      }
+    },
+    {
+      "id": 36,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "view_cart",
+        "place_order"
+      ],
+      "ms": 836,
+      "reply": "2 × Hyderabadi Chicken Biryani (Large) from Grill Darbar 108 for ₹456. Delivery to Chennai in about 30 min. Shall I place it?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 748,
+        "input": 486,
+        "output": 160
+      }
+    },
+    {
+      "id": 37,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "view_cart",
+        "place_order"
+      ],
+      "ms": 1049,
+      "reply": "1 × Rasmalai (Large) from Biryani Express 31 for ₹124. Delivery to Bengaluru in about 34 min. Shall I place it?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 891,
+        "input": 485,
+        "output": 152
+      }
+    },
+    {
+      "id": 38,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "ms": 858,
+      "reply": "I couldn’t find an exact match in Mumbai. Would you like one of these alternatives?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 780,
+        "input": 488,
+        "output": 124
+      }
+    },
+    {
+      "id": 39,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart"
+      ],
+      "ms": 30,
+      "reply": "Which dish should I change the quantity of?"
+    },
+    {
+      "id": 40,
+      "pass": true,
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "ms": 973,
+      "reply": "I can’t add that. Contains egg. Would you like an alternative?",
+      "model": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-120b",
+        "ms": 932,
+        "input": 483,
+        "output": 158
+      }
+    }
+  ]
+}

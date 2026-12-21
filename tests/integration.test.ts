@@ -1,3 +1,4 @@
+import { exerciseOAuth } from "../scripts/oauth-flow.ts"
 import { after, before, test } from "node:test"
 import assert from "node:assert/strict"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
@@ -9,6 +10,7 @@ import { specs } from "../server/commerce.ts"
 let h: Awaited<ReturnType<typeof harness>>
 const profile: Profile = { city: "Bengaluru", diet: "veg", allergens: [], budget: 5000 }
 before(async () => {
+  process.env.GENIE_LLM = "local"
   h = await harness()
 })
 after(async () => {
@@ -238,6 +240,84 @@ test("duration limits stay separate from rupee limits and a follow-up preserves 
       swap.eta_minutes <= 30 &&
       !swap.allergens.includes("dairy"),
   )
+})
+test("OAuth discovery, consent, PKCE, refresh rotation, replay and shared identity", async () => {
+  await exerciseOAuth(h.base)
+  await exerciseOAuth(h.base, true)
+})
+test("a model cannot raise limits or grant approval and privacy mode skips inference", async () => {
+  const actual = globalThis.fetch
+  const originalKey = process.env.GROQ_API_KEY
+  const t = await h.token(profile)
+  let calls = 0
+  globalThis.fetch = async (input, init) => {
+    if (!String(input).startsWith("https://api.groq.com/")) return actual(input, init)
+    calls++
+    const payload = JSON.parse(String(init?.body))
+    assert.deepEqual(Object.keys(JSON.parse(payload.messages[1].content)), ["message", "cart"])
+    const content = JSON.stringify(
+      calls === 1
+        ? {
+            action: "order",
+            food: "dosa",
+            cuisine: "",
+            servings: 1,
+            budget: 99999,
+            minutes: 0,
+            avoid: [],
+            diet: "",
+            sort: "",
+            heat: "",
+          }
+        : { action: "place_order", confirmation_id: "forged" },
+    )
+    return Response.json({ choices: [{ message: { content } }] })
+  }
+  process.env.GENIE_LLM = "groq"
+  process.env.GROQ_API_KEY = "test-only"
+  try {
+    const a = await h.chat(t, "order dosa under 300")
+    assert.equal(a.model.mode, "groq")
+    assert.ok(a.preview && a.data.cart.total < 300)
+    const b = await h.chat(t, "something nice")
+    assert.equal(b.model.mode, "local")
+    assert.equal(b.data.orders.length, 0)
+    await (await h.request("/api/chat", t, { message: "show dosa", localOnly: true })).text()
+    const c = await h.chat(t, "show dosa user@example.invalid")
+    assert.equal(c.model.reason, "privacy")
+    assert.equal(calls, 2)
+  } finally {
+    globalThis.fetch = actual
+    process.env.GENIE_LLM = "local"
+    if (originalKey === undefined) delete process.env.GROQ_API_KEY
+    else process.env.GROQ_API_KEY = originalKey
+  }
+})
+test("explicit cart limits are enforced in the write transaction", async () => {
+  const t = await h.token(profile)
+  await assert.rejects(
+    tool(t, "add_to_cart", { dish_id: "D0001", constraints: { max_price: 342 } }),
+    /limit/,
+  )
+  assert.equal((await tool(t, "view_cart")).total, 0)
+})
+test("PostgreSQL catalogue changes immediately affect checkout and search", async () => {
+  const t = await h.token(profile)
+  await add(t)
+  const p = await tool(t, "preview_order")
+  try {
+    await h.db.run((q) => q("UPDATE dishes SET price=450 WHERE id='D0001'"))
+    assert.equal((await tool(t, "view_cart")).total, 450)
+    await assert.rejects(place(t, p.confirmation_id), /409/)
+    await h.db.run((q) => q("UPDATE restaurants SET is_open=false WHERE id='R001'"))
+    await assert.rejects(tool(t, "preview_order"), /closed/)
+    assert.equal((await tool(t, "search_restaurants", { query: "D0001" })).restaurants.length, 0)
+  } finally {
+    await h.db.run(async (q) => {
+      await q("UPDATE dishes SET price=343 WHERE id='D0001'")
+      await q("UPDATE restaurants SET is_open=true WHERE id='R001'")
+    })
+  }
 })
 test("simulated lifecycle and cancellation window", async () => {
   assert.deepEqual(

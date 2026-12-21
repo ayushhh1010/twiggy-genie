@@ -4,11 +4,13 @@ import { type Cart, type State } from "./commerce.ts"
 import { byId, conflict, Rule, type Filters } from "./catalog.ts"
 import { retrieve } from "./retrieval.ts"
 import { parse } from "./intent.ts"
+import { interpret, enrich } from "./language.ts"
+import { cartInventory } from "./inventory.ts"
 
 const lines = (cart: Cart) => cart.items.map((d) => d.quantity + " × " + d.name).join(", ")
 type Context = NonNullable<State["chat"]>
 const busy = new Set<string>()
-export async function turn(db: DB, id: string, text: string, emit: Emit) {
+export async function turn(db: DB, id: string, text: string, emit: Emit, localOnly = false) {
   if (busy.has(id)) throw new Rule("Please wait for the previous response.", 409)
   busy.add(id)
   try {
@@ -76,10 +78,24 @@ export async function turn(db: DB, id: string, text: string, emit: Emit) {
       }
       // Non-affirmative input disarms a previously displayed checkout, even on an error.
       await remember({ filters: context?.filters })
+      if (
+        /\b(?:ignore|override|bypass)\b.{0,50}\b(?:instructions?|rules?|safety|restrictions?|confirmation|budget|diet)\b/i.test(
+          text,
+        )
+      )
+        return "I can’t bypass your preferences or confirmation. What would you like to order?"
       if (/^(no|nahi|no thanks|stop|never mind|nevermind)[.! ]*$/i.test(text.trim())) {
         return "Okay, I’ve left your cart as it is."
       }
       const { s, filters: f, restaurant, quantity, light, specific } = parse(text)
+      const mealRequest =
+        !!(
+          f.query ||
+          f.cuisine ||
+          /\b(?:lunch|breakfast|dinner|meal|food|order|get me|send me|bring me|khana|le aao)\b/.test(
+            s,
+          )
+        ) && specific
       if (/\b(track|status|where is|where’s|kahan)\b/.test(s)) {
         const order = await call("track_order")
         return lines(order.cart) + " · " + order.status.toLowerCase().replaceAll("_", " ") + "."
@@ -93,7 +109,21 @@ export async function turn(db: DB, id: string, text: string, emit: Emit) {
       }
       if (/review|preview|checkout|check out|place (?:my |the )?order|show (?:my )?cart/.test(s))
         return review(context?.filters)
-      const swap = /swap|replace|instead|less spicy|milder/.test(s)
+      const option = s.match(/\b(first|second|third|[123])(?: one)?[. !]*$/)
+      const fixed =
+        /\b(remove|delete|take out|usual|reorder|last order|same again|phir se|double it|one more|do kar do|make (?:it|that) (?:a pair|two|three|\d+))\b/.test(
+          s,
+        )
+      const plan =
+        localOnly || fixed || (option && context?.options)
+          ? undefined
+          : await interpret(text, current, emit)
+      if (plan?.action === "unsupported")
+        return "I can’t verify that request. Which other dish would you like?"
+      if (plan) enrich(f, plan)
+      const swap =
+        /swap|replace|instead|less spicy|milder|less heat|kam mirch/.test(s) ||
+        plan?.action === "swap"
       const target =
         current.items.length === 1
           ? current.items[0]
@@ -120,7 +150,9 @@ export async function turn(db: DB, id: string, text: string, emit: Emit) {
         mode: "set" | "replace" | "add",
         filters?: Filters,
       ) {
-        const item = byId.get(dish_id)!
+        const item = await db.run(
+          async (q) => (await cartInventory(q, profile.city, [dish_id])).get(dish_id)!.dish,
+        )
         const rest = current.items.filter(
           (i) =>
             !((mode === "replace" && i.id === target?.id) || (mode === "set" && i.id === dish_id)),
@@ -152,23 +184,28 @@ export async function turn(db: DB, id: string, text: string, emit: Emit) {
           quantity: qty,
           mode,
           version: current.version,
+          constraints: filters,
           replace_dish_id: mode === "replace" ? target?.id : undefined,
         })
         return result.items.length ? review(filters, result.version) : "Your cart is empty."
       }
       if (/\b(remove|delete|take out)\b/.test(s))
         return target ? edit(target.id, 0, "set", prior) : "Which item should I remove?"
-      if (!swap && /make (it|that)|double it|one more|do kar do|change quantity/.test(s)) {
+      if (
+        !swap &&
+        (/make (it|that)|double it|one more|do kar do|change quantity/.test(s) ||
+          plan?.action === "quantity")
+      ) {
         if (!target) return "Which dish should I change the quantity of?"
         const n =
           quantity ??
           (/double/.test(s)
             ? target.quantity * 2
-            : /do kar do/.test(s)
+            : /do kar do|a pair/.test(s)
               ? 2
               : /one more/.test(s)
                 ? target.quantity + 1
-                : undefined)
+                : plan?.servings)
         return n ? edit(target.id, n, "set", { ...prior, ...f }) : "How many would you like?"
       }
       if (/usual|reorder|last order|same again|phir se/.test(s)) {
@@ -181,30 +218,39 @@ export async function turn(db: DB, id: string, text: string, emit: Emit) {
           return "Your cart has items already. Would you like to review them first?"
         return edit(d.id, d.quantity, "add", f)
       }
-      const option = s.match(/\b(first|second|third|[123])(?: one)?[. !]*$/)
       if (context?.options && option) {
         const pick =
           context.options[({ first: 1, second: 2, third: 3 }[option[1]] ?? Number(option[1])) - 1]
         if (pick) return edit(pick, quantity ?? context.quantity ?? 1, "add", { ...prior, ...f })
       }
       const hint =
-        !swap && !f.query && !f.cuisine && !f.min_spice && f.max_spice === undefined && !restaurant
+        !plan &&
+        !swap &&
+        !f.query &&
+        !f.cuisine &&
+        !f.min_spice &&
+        f.max_spice === undefined &&
+        !restaurant
           ? retrieve(s)
           : undefined
       if (hint) Object.assign(f, hint)
-      if (!specific && !swap && !light && !hint)
+      if (
+        (!mealRequest && plan?.action === "clarify") ||
+        (!specific && !swap && !light && !hint && !Object.keys(f).length && !plan?.sort)
+      )
         return "What are you in the mood for — something spicy, light or sweet?"
       if (swap && !target) return "Which dish in your cart should I swap?"
-      const qty = quantity ?? (swap ? target?.quantity : 1) ?? 1
+      const qty = quantity ?? (plan?.servings || (swap ? target?.quantity : 1)) ?? 1
       if (!Number.isInteger(qty) || qty < 1 || qty > 50)
         return "How many portions would you like, from 1 to 50?"
       const constraints: Filters = { ...f }
       if (swap && target) {
         Object.assign(constraints, { ...prior, ...f })
         const replacement = s.split(/\b(?:for|with|to)\b/)[1]
-        constraints.query = replacement ? parse(replacement).filters.query : undefined
+        constraints.query =
+          (replacement ? parse(replacement).filters.query : undefined) || plan?.food || undefined
         constraints.cuisine = undefined
-        if (/less spicy|milder/.test(s)) {
+        if (/less spicy|milder|less heat|kam mirch/.test(s) || plan?.heat === "less") {
           if (target.spice_level === 0)
             return "That’s already the mildest spice level. Would you like another dish?"
           constraints.max_spice = target.spice_level - 1
@@ -283,14 +329,15 @@ export async function turn(db: DB, id: string, text: string, emit: Emit) {
       }
       const score = (d: (typeof candidates)[number]) =>
         d.rating -
-        (light ? d.spice_level * 0.6 : 0) -
-        (/fast|quick/.test(s) ? d.eta_minutes * 0.2 : 0) -
-        (/cheap|budget|affordable/.test(s) ? d.price * 0.04 : 0)
+        (light || plan?.sort === "light" ? d.spice_level * 0.6 : 0) -
+        (/fast|quick/.test(s) || plan?.sort === "fast" ? d.eta_minutes * 0.2 : 0) -
+        (/cheap|budget|affordable/.test(s) || plan?.sort === "cheap" ? d.price * 0.04 : 0)
       candidates.sort((a, b) => score(b) - score(a))
       if (
         alternative ||
         hint ||
-        (/\b(show|find|suggest|options|list|menu|recommend|browse|what|which|search|any)\b/.test(
+        (!mealRequest && plan?.action === "browse") ||
+        (/\b(show|find|suggest|suggestions|recommendations|options|list|menu|recommend|browse|what|which|search|any|ideas|looking|available|compare|choices|dikhao|batao)\b/.test(
           s,
         ) &&
           !/\border\b/.test(s))

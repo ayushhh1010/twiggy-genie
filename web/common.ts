@@ -3,6 +3,7 @@ import type { Profile } from "../server/catalog"
 export type Snapshot = { profile: Profile; cart: Cart; orders: Order[]; email: string | null }
 export type Choice = Output<"get_menu">["dishes"][number] & { venue: string }
 export type Message = {
+  model?: { mode: string; ms?: number }
   text: string
   user?: boolean
   trace?: { name: string; args: object; summary?: string; ms?: number }[]
@@ -52,11 +53,12 @@ export async function chat(
   message: string,
   update: (msg: Message) => void,
   done: (s: Snapshot) => void,
+  localOnly: boolean,
 ) {
   const result = await fetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({ message, localOnly }),
   })
   if (!result.ok || !result.body) throw Error("Couldn’t send. Please try again.")
   const reader = result.body.pipeThrough(new TextDecoderStream()).getReader()
@@ -73,6 +75,9 @@ export async function chat(
       const [name, data] = part.split("\n")
       const value = JSON.parse(data.slice(6))
       switch (name.slice(7)) {
+        case "model":
+          msg.model = value
+          break
         case "call":
           msg.trace!.push(value)
           break

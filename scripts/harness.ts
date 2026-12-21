@@ -41,6 +41,8 @@ export async function harness() {
     if (!done) throw Error(res.slice(-200))
     return {
       data: done.value,
+      model: events.find((e) => e.event === "model")?.value,
+      choices: events.find((e) => e.event === "choices")?.value,
       text: events
         .filter((e) => e.event === "delta")
         .map((e) => e.value)

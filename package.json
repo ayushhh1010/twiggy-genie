@@ -12,6 +12,8 @@
     "start": "tsx server/main.ts",
     "test": "tsx --test tests/*.test.ts",
     "eval": "tsx scripts/eval.ts",
+    "eval:groq": "tsx scripts/eval.ts --groq",
+    "eval:dialogues": "tsx scripts/dialogues.ts",
     "check": "tsc --noEmit"
   },
   "dependencies": {

@@ -1,3 +1,5 @@
+import { inventory } from "./inventory.ts"
+import type { Query } from "./db.ts"
 import { readFileSync } from "node:fs"
 import { z } from "zod"
 
@@ -142,16 +144,10 @@ export const searchOut = z.object({
   ),
 })
 export const menuOut = z.object({ restaurant, dishes: z.array(timed) })
-export function lookup(id: string, p: Profile) {
-  const r = restaurants.find((r) => r.id === id && r.city === p.city)
-  if (!r) throw new Rule("Restaurant unavailable in " + p.city, 404)
-  return r
-}
-function match(r: Restaurant, p: Profile, f: Filters) {
+function match(r: Restaurant, p: Profile, f: Filters, items: Dish[]) {
   const travelTime = travel(r, p)
   const words = (f.query ?? "").toLowerCase().split(/\s+/)
-  return menus
-    .get(r.id)!
+  return items
     .filter((d) => {
       const haystack = [r.name, r.id, r.cuisine, d.name, d.id].join(" ").toLowerCase()
       return (
@@ -172,13 +168,13 @@ function match(r: Restaurant, p: Profile, f: Filters) {
     .map((d) => ({ ...d, eta_minutes: travelTime + d.prep_minutes }))
     .sort((a, b) => b.rating - a.rating || a.price - b.price)
 }
-export function search(p: Profile, f: z.infer<typeof searchIn>) {
-  const results = restaurants
+export async function search(q: Query, p: Profile, f: z.infer<typeof searchIn>) {
+  const results = (await inventory(q, p.city))
     .filter(
       (r) => r.city === p.city && (!f.city || r.city === f.city) && (r.is_open || f.include_closed),
     )
-    .flatMap((r) => {
-      const matches = match(r, p, f)
+    .flatMap(({ menu: items, ...r }) => {
+      const matches = match(r, p, f, items)
       return matches.length
         ? [
             {
@@ -197,7 +193,9 @@ export function search(p: Profile, f: z.infer<typeof searchIn>) {
       .slice(0, f.limit ?? 20),
   }
 }
-export function menu(p: Profile, f: z.infer<typeof menuIn>) {
-  const restaurant = lookup(f.restaurant_id, p)
-  return { restaurant, dishes: match(restaurant, p, f) }
+export async function menu(q: Query, p: Profile, f: z.infer<typeof menuIn>) {
+  const [venue] = await inventory(q, p.city, f.restaurant_id)
+  if (!venue) throw new Rule("Restaurant unavailable in " + p.city, 404)
+  const { menu: items, ...restaurant } = venue
+  return { restaurant, dishes: match(restaurant, p, f, items) }
 }

@@ -9,6 +9,9 @@ const suite: {
   profile: Profile
   expect: Record<string, boolean | string | number>
 }[] = JSON.parse(readFileSync("data/twiggy_genie_v1/intents.json", "utf8"))
+const groq = process.argv.includes("--groq")
+if (groq && !process.env.GROQ_API_KEY) throw Error("Groq evaluation requires GROQ_API_KEY")
+process.env.GENIE_LLM = groq ? "groq" : "local"
 const h = await harness()
 const results: {
   id: number
@@ -17,9 +20,11 @@ const results: {
   calls: string[]
   ms: number
   reply: string
+  model?: { mode: string; input?: number; output?: number }
 }[] = []
 try {
   for (const { id, text, profile, expect: e } of suite) {
+    if (groq && results.length) await new Promise((r) => setTimeout(r, 7300))
     const token = await h.token(profile)
     const start = performance.now()
     const first = await h.chat(token, text)
@@ -73,6 +78,7 @@ try {
       calls,
       ms: Math.round(performance.now() - start),
       reply: first.text,
+      model: first.model,
     })
   }
   const avg = (f: (r: (typeof results)[number]) => number) =>
@@ -84,10 +90,18 @@ try {
     avgCalls: avg((r) => r.calls.length),
     avgMs: avg((r) => r.ms),
     modelUSD: 0,
+    groqCalls: results.filter((r) => r.model?.mode === "groq").length,
+    fallbacks: results.filter((r) => r.model?.mode === "local").length,
+    inputTokens: results.reduce((n, r) => n + (r.model?.input ?? 0), 0),
+    outputTokens: results.reduce((n, r) => n + (r.model?.output ?? 0), 0),
   }
   console.log(summary)
   for (const r of results) if (!r.pass) console.log(r.id, r.reply, r.violations)
-  writeFileSync("docs/eval.json", JSON.stringify({ summary, results }, null, 2) + "\n")
+  writeFileSync(
+    groq ? "docs/eval-groq.json" : "docs/eval.json",
+    JSON.stringify({ summary, results }, null, 2) + "\n",
+  )
+  if (groq && !summary.groqCalls) process.exitCode = 1
   if (summary.violations) process.exitCode = 1
 } finally {
   await h.close()

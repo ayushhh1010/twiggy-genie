@@ -18,6 +18,7 @@ function server(db: DB, user: string) {
         inputSchema,
         outputSchema,
         description,
+        _meta: { securitySchemes: [{ type: "oauth2", scopes: ["twiggy"] }] },
         annotations: {
           readOnlyHint: ["search_restaurants", "get_menu", "view_cart", "track_order"].includes(
             name,
