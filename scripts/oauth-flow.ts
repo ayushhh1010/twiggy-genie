@@ -79,9 +79,26 @@ export async function exerciseOAuth(base: string, privateClient = false) {
   const grant = async (decision = "allow") => {
     const page = await authorize()
     assert.equal(page.status, 200)
+    assert.equal(page.headers.get("referrer-policy"), "strict-origin")
     const request = (await page.text()).match(/name="request" value="([\w-]+)"/)?.[1]
     assert.ok(request)
     const args = { request, decision, email: account.email, password: account.password }
+    if (decision === "deny" && !privateClient) {
+      for (const invalidOrigin of ["null", "https://other.example.invalid"]) {
+        assert.equal((await form("/oauth/consent", args, cookie(page), invalidOrigin)).status, 403)
+      }
+      assert.equal((await form("/oauth/consent", args, "", origin)).status, 403)
+      const retry = await form(
+        "/oauth/consent",
+        { ...args, decision: "allow", password: "incorrect" },
+        cookie(page),
+        origin,
+      )
+      assert.equal(retry.status, 401)
+      assert.equal(retry.headers.get("referrer-policy"), "strict-origin")
+      const html = await retry.text()
+      assert.ok(html.includes('role="alert"') && !html.includes(account.email))
+    }
     const result = await form("/oauth/consent", args, cookie(page), origin)
     assert.equal(result.status, 303)
     const callback = new URL(result.headers.get("location")!)

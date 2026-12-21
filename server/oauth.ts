@@ -50,7 +50,7 @@ function redirectAllowed(s: string) {
     return false
   }
 }
-function consent(name: string, redirect: string, nonce: string) {
+function consent(name: string, redirect: string, nonce: string, retry = false) {
   return (
     '<!doctype html><html lang="en"><head><title>Connect to Twiggy Genie</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/consent.css"></head><body><main>' +
     '<img width="44" height="44" alt="" src="/mark.svg"><h1>Connect to Twiggy Genie</h1><p><b>' +
@@ -59,11 +59,44 @@ function consent(name: string, redirect: string, nonce: string) {
     safe(redirect) +
     "</code>" +
     "<p>It can search menus, view your delivery address during checkout, change your cart, and place, track or cancel simulated orders. Only approve an assistant you trust.</p>" +
+    (retry
+      ? '<p role="alert">Check your Twiggy email and password. If you only used guest mode, sign up in Genie first.</p>'
+      : "") +
     '<form method="post" action="/oauth/consent"><input type="hidden" name="request" value="' +
     nonce +
     '"><label>Email<input type="email" name="email" required autocomplete="username"></label><label>Password<input type="password" name="password" required autocomplete="current-password" maxlength="200"></label>' +
     '<button name="decision" value="allow">Sign in and allow access</button><button formnovalidate name="decision" value="deny">Deny access</button></form><small>No account yet? <a href="/" target="_blank" rel="noopener">Sign up in Genie</a> and return here. Revoke access anytime in My account.</small></main></body></html>'
   )
+}
+function showConsent(
+  res: express.Response,
+  name: string,
+  redirect: string,
+  nonce: string,
+  retry = false,
+) {
+  // With no-referrer a browser serializes Origin as null on form POSTs.
+  // Send only the origin, never the URL containing the OAuth state and challenge.
+  res.set("Referrer-Policy", "strict-origin")
+  res.set("Cache-Control", "no-store")
+  res.set(
+    "Content-Security-Policy",
+    "default-src 'none'; form-action 'self' " +
+      new URL(redirect).origin +
+      "; img-src 'self'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+  )
+  res
+    .status(retry ? 401 : 200)
+    .type("html")
+    .send(consent(name, redirect, nonce, retry))
+}
+function restart(res: express.Response, status: number) {
+  res
+    .status(status)
+    .type("html")
+    .send(
+      '<!doctype html><html lang="en"><head><title>Reconnect Twiggy Genie</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/consent.css"></head><body><main><h1>Reconnect Twiggy Genie</h1><p>Your sign-in request expired or could not be verified. Return to your assistant and connect again in the same browser. Allow cookies for Twiggy and finish within ten minutes.</p></main></body></html>',
+    )
 }
 type Ticket = { client: string; params: AuthorizationParams }
 type Owner = { owner: string }
@@ -147,16 +180,7 @@ export function installOAuth(app: Express, db: DB, origin: string) {
         path: "/oauth/consent",
         maxAge: 600000,
       })
-      res.set("Cache-Control", "no-store")
-      res.set(
-        "Content-Security-Policy",
-        "default-src 'none'; form-action 'self' " +
-          new URL(params.redirectUri).origin +
-          "; img-src 'self'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'",
-      )
-      res
-        .type("html")
-        .send(consent(client.client_name || "An external client", params.redirectUri, nonce))
+      showConsent(res, client.client_name || "An external client", params.redirectUri, nonce)
     },
     async challengeForAuthorizationCode(client, code) {
       const [row] = await db.run((q) =>
@@ -230,14 +254,12 @@ export function installOAuth(app: Express, db: DB, origin: string) {
     },
   }
   app.get("/.well-known/oauth-protected-resource", (_, res) => {
-    res
-      .set("Access-Control-Allow-Origin", "*")
-      .json({
-        resource,
-        authorization_servers: [origin + "/"],
-        scopes_supported: [scope],
-        bearer_methods_supported: ["header"],
-      })
+    res.set("Access-Control-Allow-Origin", "*").json({
+      resource,
+      authorization_servers: [origin + "/"],
+      scopes_supported: [scope],
+      bearer_methods_supported: ["header"],
+    })
   })
   // The SDK compares client credentials exactly. Match against the stored digest only.
   app.use(
@@ -274,18 +296,37 @@ export function installOAuth(app: Express, db: DB, origin: string) {
       res.set("Cache-Control", "no-store")
       const nonce = req.headers.cookie?.match(/(?:^|; *)twiggy_consent=([\w-]{43})(?:;|$)/)?.[1]
       if (!nonce || req.body?.request !== nonce || req.get("origin") !== origin)
-        throw new Rule("Restart authorization from your assistant.", 403)
+        return restart(res, 403)
       const allow = req.body.decision === "allow"
       let owner: string | undefined
       if (allow) {
-        const email = z.email().max(254).toLowerCase().parse(req.body.email)
+        const email = z.email().max(254).toLowerCase().safeParse(req.body.email)
+        const password = z.string().min(1).max(200).safeParse(req.body.password)
         const [user] = await db.run((q) =>
           q<{ id: string; password: string }>("SELECT id,password FROM accounts WHERE email=$1", [
-            email,
+            email.data ?? null,
           ]),
         )
-        await passwordHash(z.string().min(1).max(200).parse(req.body.password), user?.password)
-        if (!user) throw new Rule("Invalid email or password", 401)
+        try {
+          await passwordHash(password.data ?? "", user?.password)
+          if (!user || !password.success) throw new Rule("Invalid email or password", 401)
+        } catch (err) {
+          if (!(err instanceof Rule) || err.status !== 401) throw err
+          const [ticket] = await db.run((q) =>
+            q<Ticket & { name: string }>(
+              "SELECT r.params,c.metadata->>'client_name' AS name FROM oauth_requests r JOIN oauth_clients c ON r.client=c.id WHERE r.digest=$1 AND r.expires>now()",
+              [hash(nonce)],
+            ),
+          )
+          if (!ticket) return restart(res, 400)
+          return showConsent(
+            res,
+            ticket.name || "An external client",
+            ticket.params.redirectUri,
+            nonce,
+            true,
+          )
+        }
         owner = user.id
       }
       const url = await db.run(async (q) => {
@@ -293,7 +334,7 @@ export function installOAuth(app: Express, db: DB, origin: string) {
           "DELETE FROM oauth_requests WHERE digest=$1 AND expires>now() RETURNING client,params",
           [hash(nonce)],
         )
-        if (!ticket) throw new Rule("Request expired. Restart from your assistant.", 400)
+        if (!ticket) return
         const { redirectUri, state, codeChallenge } = ticket.params
         const redirect = new URL(redirectUri)
         if (owner) {
@@ -310,6 +351,7 @@ export function installOAuth(app: Express, db: DB, origin: string) {
         if (state) redirect.searchParams.set("state", state)
         return redirect.href
       })
+      if (!url) return restart(res, 400)
       res.clearCookie("twiggy_consent", { path: "/oauth/consent" })
       res.set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
       res.redirect(303, url)
