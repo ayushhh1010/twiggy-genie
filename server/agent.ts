@@ -158,7 +158,7 @@ export async function turn(db: DB, id: string, text: string, emit: Emit) {
       }
       if (/\b(remove|delete|take out)\b/.test(s))
         return target ? edit(target.id, 0, "set", prior) : "Which item should I remove?"
-      if (/make (it|that)|double it|one more|do kar do|change quantity/.test(s)) {
+      if (!swap && /make (it|that)|double it|one more|do kar do|change quantity/.test(s)) {
         if (!target) return "Which dish should I change the quantity of?"
         const n =
           quantity ??
@@ -185,7 +185,7 @@ export async function turn(db: DB, id: string, text: string, emit: Emit) {
       if (context?.options && option) {
         const pick =
           context.options[({ first: 1, second: 2, third: 3 }[option[1]] ?? Number(option[1])) - 1]
-        if (pick) return edit(pick, context.quantity ?? 1, "add", prior)
+        if (pick) return edit(pick, quantity ?? context.quantity ?? 1, "add", { ...prior, ...f })
       }
       const hint =
         !swap && !f.query && !f.cuisine && !f.min_spice && f.max_spice === undefined && !restaurant
@@ -205,7 +205,7 @@ export async function turn(db: DB, id: string, text: string, emit: Emit) {
         constraints.query = replacement ? parse(replacement).filters.query : undefined
         constraints.cuisine = undefined
         if (/less spicy|milder/.test(s)) {
-          if (target.spice_level <= 1)
+          if (target.spice_level === 0)
             return "That’s already the mildest spice level. Would you like another dish?"
           constraints.max_spice = target.spice_level - 1
           delete constraints.min_spice
@@ -244,8 +244,10 @@ export async function turn(db: DB, id: string, text: string, emit: Emit) {
         if (why) return "I can’t add that. " + why + ". Would you like an alternative?"
         if (qty > 1) {
           const other = await call("search_restaurants", constraints)
-          const estimated = other.restaurants[0]?.min_price
-          if (estimated && estimated * qty > budget)
+          const estimated = Math.min(
+            ...other.restaurants.filter((r) => !locked || r.id === locked).map((r) => r.min_price),
+          )
+          if (Number.isFinite(estimated) && estimated * qty > budget)
             return (
               "That would cost at least ₹" +
               estimated * qty +

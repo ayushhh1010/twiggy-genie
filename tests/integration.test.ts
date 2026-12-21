@@ -223,6 +223,22 @@ test("unavailable dishes never silently fall back to another city or cuisine", a
   assert.equal(response.data.cart.total, 0)
   assert.equal((await h.chat(t, "yes")).data.orders.length, 0)
 })
+test("duration limits stay separate from rupee limits and a follow-up preserves safety", async () => {
+  const t = await h.token(profile)
+  const answer = await h.chat(t, "order a spicy dish within 30 minutes under ₹300, no dairy")
+  assert.ok(answer.preview)
+  const item = answer.data.cart.items[0]
+  assert.ok(item.price < 300 && item.eta_minutes <= 30 && !item.allergens.includes("dairy"))
+  const next = await h.chat(t, "make it less spicy")
+  assert.ok(next.preview)
+  const swap = next.data.cart.items[0]
+  assert.ok(
+    swap.spice_level < item.spice_level &&
+      swap.price < 300 &&
+      swap.eta_minutes <= 30 &&
+      !swap.allergens.includes("dairy"),
+  )
+})
 test("simulated lifecycle and cancellation window", async () => {
   assert.deepEqual(
     [0, 15000, 30000, 45000, 60000, 90000].map((n) => status(0, n)),

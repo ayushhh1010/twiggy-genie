@@ -43,11 +43,11 @@ export function parse(text: string) {
     throw new Rule("I won’t change your cart. Would you like to browse the menu?")
   const amount =
     s.match(
-      /(?:under|below|less than|within|budget(?: of)?|up to|max(?:imum)?|at most|₹)\s*₹?\s*(\d+)/,
+      /(?:under|below|less than|within|budget(?: of)?|up to|max(?:imum)?|at most|₹)\s*₹?\s*(\d+)\b(?!\s*(?:min|hours?|hrs?))/,
     ) ?? s.match(/(\d+)\s*(?:₹|ke andar)/)
   if (amount) filters.max_price = +amount[1] - (/under|below|less than/.test(amount[0]) ? 1 : 0)
   const eta = s.match(/(\d+)\s*(?:min|minute)/)
-  if (eta) filters.max_eta_minutes = +eta[1]
+  if (eta) filters.max_eta_minutes = +eta[1] - (/under \d+\s*min/.test(s) ? 1 : 0)
   if (/half an hour/.test(s)) filters.max_eta_minutes = 30
   const rating =
     s.match(/(\d(?:\.\d)?)\s*(?:\+|stars?|rated)/) ??
