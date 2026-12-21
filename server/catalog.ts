@@ -1,0 +1,86 @@
+import { readFileSync } from "node:fs"
+import {z} from "zod"
+
+export class Rule extends Error {
+ constructor(message:string,public status=400){super(message)}
+}
+export const cities=["Bengaluru","Mumbai","Delhi","Hyderabad","Chennai","Pune"] as const
+const diet=z.enum(["veg","jain","eggetarian","nonveg"])
+export const allergens=["peanut","tree_nut","soy","dairy","egg","gluten","shellfish"] as const
+const allergies=z.array(z.enum(allergens))
+export const profileSchema=z.object({
+ city:z.enum(cities),diet,allergens:allergies.default([]),budget:z.int().min(1).max(100000).default(500),
+ address:z.string().trim().min(1).max(200).optional(),
+ lat:z.number().min(-90).max(90).optional(),lng:z.number().min(-180).max(180).optional()
+}).refine(v=>(v.lat==null)===(v.lng==null),"Supply both latitude and longitude")
+export type Profile=z.infer<typeof profileSchema>
+const rating=z.number().min(0).max(5)
+const rid=z.string().regex(/^R\d{3}$/),did=z.string().regex(/^D\d{4}$/)
+const restaurant=z.object({id:rid,name:z.string(),city:z.enum(cities),cuisine:z.string(),lat:z.number(),lng:z.number(),rating,is_open:z.boolean(),open_hours:z.string(),price_band:z.int()})
+const dish=z.object({id:did,restaurant_id:rid,name:z.string(),price:z.int().positive(),spice_level:z.int().min(1).max(5),rating,veg_type:z.enum(["veg","egg","nonveg"]),jain_friendly:z.boolean(),allergens:allergies,prep_minutes:z.int()})
+export type Dish=z.infer<typeof dish>
+export type Restaurant=z.infer<typeof restaurant>
+function read(name:string){return JSON.parse(readFileSync(new URL('../data/twiggy_genie_v1/'+name+'.json',import.meta.url),'utf8'))}
+// The schema strips descriptions before any string reaches search, the agent or MCP.
+export const restaurants=z.array(restaurant).length(120).parse(read('restaurants'))
+export const dishes=z.array(dish).length(3000).parse(read('dishes'))
+export const byId=new Map(dishes.map(d=>[d.id,d]))
+export const menus=new Map(restaurants.map(r=>[r.id,dishes.filter(d=>d.restaurant_id===r.id)]))
+if(byId.size!==3000 || menus.size!==120 || [...menus.values()].some(m=>m.length!==25))throw Error("Invalid catalogue")
+const centers=new Map(cities.map(city=>{
+ const list=restaurants.filter(r=>r.city===city)
+ const mean=(k:'lat'|'lng')=>list.reduce((a,r)=>a+r[k],0)/list.length
+ return [city,{lat:mean('lat'),lng:mean('lng')}]
+}))
+export function travel(r:Restaurant,p:Profile){
+ const center=centers.get(p.city)!
+ const lat=p.lat??center.lat,lng=p.lng??center.lng,rad=Math.PI/180
+ const h=Math.sin((lat-r.lat)*rad/2)**2+Math.cos(lat*rad)*Math.cos(r.lat*rad)*Math.sin((lng-r.lng)*rad/2)**2
+ return Math.ceil(2*6371*Math.asin(Math.sqrt(Math.min(1,h)))*60/25)
+}
+function allowed(d:Dish,t:Profile["diet"]){
+ return t==='nonveg'||(t==='eggetarian'&&d.veg_type==='egg')||(d.veg_type==='veg'&&(t!=='jain'||d.jain_friendly))
+}
+export function conflict(d:Dish,p:Profile){
+ const hit=d.allergens.find(a=>p.allergens.includes(a))
+ return hit?'Contains '+hit.replace('_',' '):!allowed(d,p.diet)?'Conflicts with your '+p.diet+' diet':null
+}
+export const filters=z.object({
+ query:z.string().trim().max(100).optional(),cuisine:z.string().max(60).optional(),veg:z.boolean().optional(),diet:diet.optional(),
+ exclude_allergens:allergies.optional(),min_rating:rating.optional().describe("Minimum restaurant rating"),
+ min_price:z.int().nonnegative().optional(),max_price:z.int().nonnegative().optional(),max_eta_minutes:z.int().positive().optional(),
+ min_spice:z.int().min(1).max(5).optional(),max_spice:z.int().min(1).max(5).optional()
+})
+export type Filters=z.infer<typeof filters>
+export const searchIn=filters.extend({city:z.enum(cities).optional(),include_closed:z.boolean().optional(),limit:z.int().min(1).max(20).optional()}).strict()
+export const menuIn=filters.extend({restaurant_id:rid}).strict()
+export const timed=dish.extend({eta_minutes:z.int()})
+export const searchOut=z.object({restaurants:z.array(restaurant.extend({eta_minutes:z.int(),min_price:z.int(),matching_dishes:z.int(),best_match:timed}))})
+export const menuOut=z.object({restaurant,dishes:z.array(timed)})
+export function lookup(id:string,p:Profile){
+ const r=restaurants.find(r=>r.id===id&&r.city===p.city)
+ if(!r)throw new Rule("Restaurant unavailable in "+p.city,404)
+ return r
+}
+function match(r:Restaurant,p:Profile,f:Filters){
+ const travelTime=travel(r,p)
+ const words=(f.query??'').toLowerCase().split(/\s+/)
+ return menus.get(r.id)!.filter(d=>{
+ const haystack=[r.name,r.id,r.cuisine,d.name,d.id].join(' ').toLowerCase()
+ return words.every(w=>haystack.includes(w))&&r.cuisine.toLowerCase().includes((f.cuisine??'').toLowerCase())&&r.rating>=(f.min_rating??0)
+ &&!conflict(d,p)&&(!f.veg||d.veg_type==='veg')&&(!f.diet||allowed(d,f.diet))&&!f.exclude_allergens?.some(a=>d.allergens.includes(a))
+ && d.price>=(f.min_price??0)&&d.price<=(f.max_price??Infinity)&&d.spice_level>=(f.min_spice??1)&&d.spice_level<=(f.max_spice??5)
+ &&d.prep_minutes+travelTime<=(f.max_eta_minutes??Infinity)
+ }).map(d=>({...d,eta_minutes:travelTime+d.prep_minutes})).sort((a,b)=>b.rating-a.rating||a.price-b.price)
+}
+export function search(p:Profile,f:z.infer<typeof searchIn>){
+ const results=restaurants.filter(r=>r.city===p.city&&(!f.city||r.city===f.city)&&(r.is_open||f.include_closed)).flatMap(r=>{
+ const matches=match(r,p,f)
+ return matches.length?[{...r,eta_minutes:Math.min(...matches.map(m=>m.eta_minutes)),min_price:Math.min(...matches.map(m=>m.price)),matching_dishes:matches.length,best_match:matches[0]}]:[]
+ })
+ return {restaurants:results.sort((a,b)=>b.rating-a.rating||a.eta_minutes-b.eta_minutes).slice(0,f.limit??20)}
+}
+export function menu(p:Profile,f:z.infer<typeof menuIn>){
+ const restaurant=lookup(f.restaurant_id,p)
+ return {restaurant,dishes:match(restaurant,p,f)}
+}

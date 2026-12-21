@@ -1,0 +1,9 @@
+.git
+node_modules
+dist
+tmp
+local
+*.log
+.env*
+*.zip
+data/**/*.csv
