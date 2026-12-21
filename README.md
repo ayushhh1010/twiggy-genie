@@ -1,5 +1,9 @@
 # Twiggy Genie
 
+[Open the live app](https://twiggy-genie-e4vo.onrender.com) · [Health check](https://twiggy-genie-e4vo.onrender.com/healthz) · [Get a test token](#get-a-test-token)
+
+Connect an MCP client to `https://twiggy-genie-e4vo.onrender.com/mcp` using Streamable HTTP and an `Authorization: Bearer <token>` header. If the free service is asleep, open the app first and allow about a minute for startup. The current free database expires on 20 January 2027.
+
 [![Checks](https://github.com/ayushhh1010/twiggy-genie/actions/workflows/checks.yml/badge.svg)](https://github.com/ayushhh1010/twiggy-genie/actions/workflows/checks.yml)
 
 Order simulated food through Genie or any Streamable HTTP MCP client that supports bearer headers. The same eight typed tools serve both paths. The catalogue covers 120 restaurants and 3,000 dishes in Bengaluru, Mumbai, Delhi, Hyderabad, Chennai and Pune.
@@ -23,6 +27,8 @@ Try “order something spicy under ₹300 that arrives in 30 minutes, no peanuts
 Guests start vegetarian in Bengaluru with a ₹500 budget and no listed allergies. Edit preferences via the city selector. Enter a delivery address and optional coordinates. Create an account from the avatar to keep a profile and history. The app reads only the supplied dietary fields. It cannot assess kitchen cross-contact.
 
 ## Get a test token
+
+For the live service, set `BASE` (PowerShell `$base`) to `https://twiggy-genie-e4vo.onrender.com` in the examples below. Leave the local value to test your own server.
 
 `POST /api/eval/token` creates a new independent user on every request. It returns JSON with a single `token` field. The seven-day token works for both MCP and the HTTP API. Keep it private.
 
