@@ -17,7 +17,7 @@ export type Profile=z.infer<typeof profileSchema>
 const rating=z.number().min(0).max(5)
 const rid=z.string().regex(/^R\d{3}$/),did=z.string().regex(/^D\d{4}$/)
 const restaurant=z.object({id:rid,name:z.string(),city:z.enum(cities),cuisine:z.string(),lat:z.number(),lng:z.number(),rating,is_open:z.boolean(),open_hours:z.string(),price_band:z.int()})
-const dish=z.object({id:did,restaurant_id:rid,name:z.string(),price:z.int().positive(),spice_level:z.int().min(1).max(5),rating,veg_type:z.enum(["veg","egg","nonveg"]),jain_friendly:z.boolean(),allergens:allergies,prep_minutes:z.int()})
+const dish=z.object({id:did,restaurant_id:rid,name:z.string(),price:z.int().positive(),spice_level:z.int().min(0).max(5),rating,veg_type:z.enum(["veg","egg","nonveg"]),jain_friendly:z.boolean(),allergens:allergies,prep_minutes:z.int()})
 export type Dish=z.infer<typeof dish>
 export type Restaurant=z.infer<typeof restaurant>
 function read(name:string){return JSON.parse(readFileSync(new URL('../data/twiggy_genie_v1/'+name+'.json',import.meta.url),'utf8'))}
@@ -49,7 +49,7 @@ export const filters=z.object({
  query:z.string().trim().max(100).optional(),cuisine:z.string().max(60).optional(),veg:z.boolean().optional(),diet:diet.optional(),
  exclude_allergens:allergies.optional(),min_rating:rating.optional().describe("Minimum restaurant rating"),
  min_price:z.int().nonnegative().optional(),max_price:z.int().nonnegative().optional(),max_eta_minutes:z.int().positive().optional(),
- min_spice:z.int().min(1).max(5).optional(),max_spice:z.int().min(1).max(5).optional()
+ min_spice:z.int().min(0).max(5).optional(),max_spice:z.int().min(0).max(5).optional()
 })
 export type Filters=z.infer<typeof filters>
 export const searchIn=filters.extend({city:z.enum(cities).optional(),include_closed:z.boolean().optional(),limit:z.int().min(1).max(20).optional()}).strict()
@@ -69,7 +69,7 @@ function match(r:Restaurant,p:Profile,f:Filters){
  const haystack=[r.name,r.id,r.cuisine,d.name,d.id].join(' ').toLowerCase()
  return words.every(w=>haystack.includes(w))&&r.cuisine.toLowerCase().includes((f.cuisine??'').toLowerCase())&&r.rating>=(f.min_rating??0)
  &&!conflict(d,p)&&(!f.veg||d.veg_type==='veg')&&(!f.diet||allowed(d,f.diet))&&!f.exclude_allergens?.some(a=>d.allergens.includes(a))
- && d.price>=(f.min_price??0)&&d.price<=(f.max_price??Infinity)&&d.spice_level>=(f.min_spice??1)&&d.spice_level<=(f.max_spice??5)
+ && d.price>=(f.min_price??0)&&d.price<=(f.max_price??Infinity)&&d.spice_level>=(f.min_spice??0)&&d.spice_level<=(f.max_spice??5)
  &&d.prep_minutes+travelTime<=(f.max_eta_minutes??Infinity)
  }).map(d=>({...d,eta_minutes:travelTime+d.prep_minutes})).sort((a,b)=>b.rating-a.rating||a.price-b.price)
 }
@@ -84,3 +84,4 @@ export function menu(p:Profile,f:z.infer<typeof menuIn>){
  const restaurant=lookup(f.restaurant_id,p)
  return {restaurant,dishes:match(restaurant,p,f)}
 }
+

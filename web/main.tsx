@@ -1,0 +1,155 @@
+import {useState,useEffect,useRef} from "react"
+import {createRoot} from "react-dom/client"
+import {MapPin,ChevronDown,ShoppingBag,ReceiptText,UserRound,Mic,ArrowUp,ArrowUpRight,ShieldCheck,Leaf,SlidersHorizontal,Wallet,ShieldMinus,Volume2,VolumeX,Plus,Minus,Trash2,Users,Clock3,Check,SquarePen,ChevronRight,Utensils,Activity,Truck,X,Copy} from "lucide-react"
+import '@fontsource-variable/dm-sans'
+import '@fontsource-variable/bricolage-grotesque'
+import "./style.css"
+import {Dialog,ProfileForm,AccountForm} from "./forms"
+import {api,chat,labels,meal,listen,type Snapshot,type Message} from "./common"
+import type {Output,Order} from "../server/commerce"
+
+const groupKey=new URLSearchParams(location.hash.slice(1)).get("join")
+const titles={profile:"Preferences",orders:"My orders",login:"Sign in",signup:"Create account",account:"My account",share:"Group order",join:"Join a group order",clear:"Clear your cart?",cart:"Your cart",new:"Start a new chat?"}
+type Panel=keyof typeof titles
+const status=(o:Order)=>o.status.replaceAll("_"," ").toLowerCase()
+const art=(kind:string)=><span className={"art "+kind} aria-hidden="true"/>
+const money=(n:number)=>"₹"+n.toLocaleString("en-IN")
+
+function App(){
+ const [me,setMe]=useState<Snapshot>()
+ const [panel,setPanel]=useState<Panel>()
+ const [error,notice]=useState("")
+ const [input,setInput]=useState("")
+ const [messages,setMessages]=useState<Message[]>([])
+ const [sending,busy]=useState(false)
+ const [listening,record]=useState(false)
+ const [voice,speak]=useState(false)
+ const [group,setGroup]=useState<Output<"get_menu">>()
+ const [link,setLink]=useState("")
+ const [copied,setCopied]=useState(false)
+ const feed=useRef<HTMLDivElement>(null)
+ const field=useRef<HTMLInputElement>(null)
+ const fail=(e:Error)=>notice(e.message)
+ function show(name?:Panel){notice("");setPanel(name)}
+ const close=()=>{if(panel==="join")history.replaceState(null,'',location.pathname);show()}
+ const refresh=async()=>setMe(await api<Snapshot>("me"))
+ useEffect(()=>{
+ let events:EventSource
+ async function init(){
+ const r=await fetch("/api/me")
+ if(r.status===401)await api("guest",{})
+ await refresh()
+ events=new EventSource("/api/events")
+ events.addEventListener("update",e=>setMe(JSON.parse(e.data)))
+ if(groupKey){show("join");setGroup(await api("group",{key:groupKey}))}
+ }
+ init().catch(fail)
+ return ()=>events?.close()
+ },[])
+ useEffect(()=>{if(feed.current)feed.current.scrollTop=feed.current.scrollHeight},[messages])
+ async function send(value:string){
+ const message=value.trim()
+ if(!message||sending)return
+ show();busy(true);setInput("")
+ const before=[...messages,{user:true,text:message}]
+ const update=(m:Message)=>setMessages([...before,m])
+ update({text:""})
+ try{
+ const answer=await chat(message,update,setMe)
+ if(voice&&window.speechSynthesis){const reading=new SpeechSynthesisUtterance(answer);reading.lang='en-IN';speechSynthesis.speak(reading)}
+ }catch(e){update({text:(e as Error).message});refresh().catch(fail)}
+ finally{busy(false);field.current?.focus()}
+ }
+ async function adjust(id:string,n:number){
+ try{await api("tools/add_to_cart",{dish_id:id,quantity:n,mode:"set",version:me?.cart.version});await refresh()}catch(e){fail(e as Error)}
+ }
+ async function share(){
+ try{
+ if(!link)setLink(location.origin+"/#join="+(await api<{key:string}>("share",{})).key)
+ show("share")
+ }catch(e){fail(e as Error)}
+ }
+ if(!me)return <div className="loading">{art("genie")}{error||"Getting your table ready…"}{error&&<button onClick={()=>location.reload()}>Retry</button>}</div>
+ const {cart,profile:p,orders}=me
+ const count=cart.items.reduce((sum,d)=>sum+d.quantity,0)
+ const active=orders.filter(o=>!["DELIVERED","CANCELLED"].includes(o.status))
+ const newest=orders[0]
+ const cards=[
+ ["spicy","Something spicy","Under ₹300","Order something spicy under ₹300"],
+ ["light","Light & fresh","A lighter bite","Find me a light "+meal+" under ₹300"],
+ ["rice",orders.length?"My usual":"Quick meal",orders.length?"Order again":"Within 30 min",orders.length?"My usual":"Find me a quick "+meal+" in 30 minutes"],
+ ["sweet","Sweet treat","Under ₹150","Find me a dessert under ₹150"]
+ ]
+ const basket=<div className="basket">
+ <div className="row between"><h2 className="row"><ShoppingBag size={21}/>Your cart <span className="count">{count}</span></h2>
+ {!!count&&<button title="Clear cart" onClick={()=>show("clear")}><Trash2 size={17}/></button>}</div>
+ {!cart.items.length?<div className="empty">{art("bag")}<strong>Your cart is empty</strong><p>Tell Genie what you’re craving<br/>to get started.</p></div>:
+ <div className="cartItems"><h3>{cart.restaurant_name}</h3>
+ {cart.items.map(d=><div className="item" key={d.id}><b>{d.name}</b>
+ <small>{d.veg_type} · Spice {d.spice_level}/5{d.allergens.length?" · "+d.allergens.join(", ").replaceAll("_"," "):""}</small>
+ <div className="row between"><span className="step row"><button disabled={sending} aria-label={"Remove one "+d.name} onClick={()=>adjust(d.id,d.quantity-1)}><Minus size={15}/></button>{d.quantity}<button disabled={sending} aria-label={"Add one "+d.name} onClick={()=>adjust(d.id,d.quantity+1)}><Plus size={15}/></button></span><b>{money(d.price*d.quantity)}</b></div></div>)}
+ <div className="row between total"><b>Total</b><b>{money(cart.total)}</b></div>
+ <small className="row"><Clock3 size={15}/>{cart.eta_minutes} min · {p.address||p.city}</small>
+ <button className="primary" disabled={sending} onClick={()=>send("Review cart")}>Review order <ChevronRight size={18}/></button>
+ <button className="row invite" onClick={share}><Users size={16}/>Invite friends</button></div>}
+ </div>
+ const prefs=<div className="prefs">
+ <div className="row between"><h2 className="row"><SlidersHorizontal size={19}/>Preferences</h2><button className="accent" onClick={()=>show("profile")}>Edit</button></div>
+ <div className="pref row"><Leaf size={17}/>Diet<span className={p.diet==="veg"||p.diet==="jain"?"green":""}>{labels[p.diet]}</span></div>
+ <div className="pref row"><ShieldMinus size={17}/>Allergens<span>{p.allergens.join(", ").replaceAll("_"," ")||"None set"}</span></div>
+ <div className="pref row"><Wallet size={17}/>Budget<span>{money(p.budget)}</span></div>
+ </div>
+ return <>
+ <header><div className="nav row">
+ <button className="brand row" onClick={()=>messages.length?show("new"):field.current?.focus()}><img src="/mark.svg" alt=""/><span>Twiggy <em>Genie</em></span></button>
+ <button className="location row" onClick={()=>show("profile")}><MapPin size={18}/><span>{p.city}</span><ChevronDown size={15}/></button>
+ <div className="spacer"/>
+ <button className="row orders" onClick={()=>show("orders")} title="My orders"><ReceiptText size={18}/><span>My orders</span>{!!active.length&&<i/>}</button>
+ <button className="mobile row" onClick={()=>show("cart")} aria-label="Show cart"><ShoppingBag size={20}/>{count||""}</button>
+ <button className="row avatar" aria-label={me.email?"My account":"Sign in"} onClick={()=>show(me.email?"account":"login")}><span>{me.email?me.email[0].toUpperCase():<UserRound size={20}/>}</span><ChevronDown size={15}/></button>
+ </div></header>
+ <main>
+ <div className="chat">
+ <div className="chatbar row between"><button className="row fresh" onClick={()=>{if(messages.length)show("new");else field.current?.focus()}}><SquarePen size={16}/>New chat</button>
+ <button className={"audio row "+(voice?"accent":"")} title="Read replies aloud" onClick={()=>{if(!window.speechSynthesis)return notice("Voice unavailable in this browser");speechSynthesis.cancel();speak(!voice)}}>{voice?<Volume2 size={17}/>:<VolumeX size={17}/>}Voice {voice?"on":"off"}</button></div>
+ {!messages.length?<div className="welcome">
+ <div className="hero">{art("genie")}</div>
+ <h1>What are you <em>craving?</em></h1>
+ <p>Tell me your mood, budget or favourite dish. I’ll find a match.</p>
+ <div className="cards">{cards.map(([kind,title,sub,prompt])=>
+ <button key={kind} className={"card "+kind} onClick={()=>send(prompt)}><ArrowUpRight size={17}/>{art(kind)}<b>{title}</b><small>{sub}</small></button>)}</div>
+ </div>:<div className="feed" ref={feed} role="log">
+ {messages.map((m,i)=>m.user?<div className="mine" key={i}>{m.text}</div>:<div className="reply" key={i}>
+ {art("genie")}<div><b>Genie</b>
+ {!!m.trace?.length&&<details className="trace"><summary><Activity size={14}/>{m.trace.length} tool {m.trace.length===1?"call":"calls"}<ChevronDown size={14}/></summary>
+ {m.trace.map((t,k)=><div key={k}><strong>{t.name}</strong> · {t.summary??"Running…"} {t.ms!=null?t.ms+" ms":""}<small>{Object.entries(t.args).map(([key,v])=>key+" = "+v).join(" · ")}</small></div>)}</details>}
+ <p>{m.text||"Thinking…"}</p>
+ {m.choices?.map((d,j)=><button className="choice" key={d.id} disabled={sending||i!==messages.length-1} onClick={()=>send(["First","Second","Third"][j]+" one")}><span><b>{d.name}</b><small>{d.venue} · {d.eta_minutes} min · ★ {d.rating}</small></span><b>{money(d.price)}</b></button>)}
+ {!sending&&i===messages.length-1&&((m.preview&&m.preview.version===cart.version)||m.text.includes("yes again")||m.text.startsWith("Cancel "))&&<div className="row confirm"><button className="primary" onClick={()=>send("Yes")}><Check size={17}/>Yes, {m.text.startsWith("Cancel ")?"cancel":"place order"}</button><button onClick={()=>send("No")}>No thanks</button></div>}
+ </div></div>)}
+ </div>}
+ {newest&&(active.length>0||messages.some(m=>m.text.startsWith("Order placed")))&&<button className="live row" onClick={()=>show("orders")}><Truck size={18}/>{newest.cart.restaurant_name} · {status(newest)}<ChevronRight size={15}/></button>}
+ <div className="bottom">
+ {error&&!panel&&<div className="error row between" role="alert">{error}<button onClick={()=>notice("")}><X size={16}/></button></div>}
+ <form className="composer row" onSubmit={e=>{e.preventDefault();send(input)}}>
+ <input ref={field} value={input} onChange={e=>setInput(e.target.value)} aria-label="Message Genie" maxLength={1000} placeholder={listening?"Listening…":"Ask Genie for anything you’re craving…"}/>
+ <button type="button" className={listening?"accent":""} title="Speak your order" aria-label="Use microphone" disabled={listening} onClick={()=>listen(setInput,record,notice)}><Mic size={21}/></button>
+ <button className="send" disabled={sending} aria-label="Send message"><ArrowUp size={24} strokeWidth={2.5}/></button></form>
+ <div className="foot row"><ShieldCheck size={14}/>Genie always asks before placing an order.</div>
+ </div></div>
+ <aside>{basket}{prefs}</aside>
+ </main>
+ {panel&&<Dialog title={titles[panel]} close={close}>
+ {panel==="profile"&&<ProfileForm me={me} finish={s=>{setMe(s);close()}} fail={fail}/>}
+ {(panel==="login"||panel==="signup")&&<AccountForm me={me} signup={panel==="signup"} toggle={()=>show(panel==="signup"?"login":"signup")} fail={fail}/>}
+ {panel==="account"&&<><p>{me.email}</p><button className="primary" onClick={()=>show("profile")}>Edit preferences</button><button className="invite" onClick={()=>api("logout",{}).then(()=>location.reload()).catch(fail)}>Sign out</button></>}
+ {panel==="cart"&&<>{basket}{prefs}</>}
+ {panel==="orders"&&(!orders.length?<div className="empty"><Utensils/><p>No orders yet.</p></div>:orders.map(o=><div className="item" key={o.order_id}><b>{o.cart.restaurant_name} · {money(o.cart.total)}</b><small>{new Date(o.created_at).toLocaleString()}</small><p>{o.cart.items.map(d=>d.quantity+" × "+d.name).join(", ")}</p><b className="accent">{status(o)}</b>{o===newest&&["PLACED","ACCEPTED"].includes(o.status)&&<button className="invite" onClick={()=>send("Cancel my order")}>Cancel order</button>}</div>))}
+ {(panel==="clear"||panel==="new")&&<><p>{panel==="clear"?"All items and group invitations will be removed.":"This clears the conversation and keeps your cart."}</p><button className="primary" onClick={async()=>{try{if(panel==="clear"){await api("cart",undefined,"DELETE");setLink("");await refresh()}else{await api("conversation",undefined,"DELETE");setMessages([])}close()}catch(e){fail(e as Error)}}}>{panel==="clear"?"Clear cart":"New chat"}</button></>}
+ {panel==="share"&&<><p>Friends with this link can add dishes for one hour. Only you can place the order.</p><input readOnly value={link} onFocus={e=>e.target.select()}/><button className="primary" onClick={()=>navigator.clipboard.writeText(link).then(()=>setCopied(true)).catch(fail)}><Copy size={17}/>{copied?"Copied":"Copy link"}</button><button className="invite" onClick={()=>api("share",undefined,"DELETE").then(()=>{setLink("");setCopied(false);close()}).catch(fail)}>Revoke invitation</button></>}
+ {panel==="join"&&group&&<><p>{group.restaurant.name} · {group.restaurant.city}</p><button className="accent" onClick={()=>show("profile")}>Check my preferences</button>{group.dishes.map(d=><button className="choice" key={d.id} onClick={()=>api("group",{key:groupKey,dish_id:d.id}).then(()=>notice("Added "+d.name)).catch(fail)}>{d.name} · {money(d.price)}<Plus size={16}/></button>)}</>}
+ {error&&<p className="error" role="alert">{error}</p>}
+ </Dialog>}</>
+}
+createRoot(document.getElementById('root')!).render(<App/>)
+
