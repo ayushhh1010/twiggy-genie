@@ -1,8 +1,3 @@
-databases:
-  - name: twiggy-db
-    region: singapore
-    plan: free
-    ipAllowList: []
 services:
   - type: web
     name: twiggy-genie
@@ -11,9 +6,11 @@ services:
     plan: free
     healthCheckPath: /healthz
     envVars:
-      - key: DATABASE_URL
-        fromDatabase:
-          name: twiggy-db
-          property: connectionString
+      - key: NEON_DATABASE_URL
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GENIE_LLM
+        value: groq
       - key: TRUST_PROXY
         value: "1"

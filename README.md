@@ -2,11 +2,11 @@
 
 [Open the live app](https://twiggy-genie-e4vo.onrender.com) · [Health check](https://twiggy-genie-e4vo.onrender.com/healthz) · [Get a test token](#get-a-test-token)
 
-Connect an MCP client to `https://twiggy-genie-e4vo.onrender.com/mcp` using Streamable HTTP and an `Authorization: Bearer <token>` header. If the free service is asleep, open the app first and allow about a minute for startup. The current free database expires on 20 January 2027.
+Connect at `https://twiggy-genie-e4vo.onrender.com/mcp` using Streamable HTTP with OAuth or a private bearer header. Open the app first if the free service is asleep. Allow about a minute for startup.
 
 [![Checks](https://github.com/ayushhh1010/twiggy-genie/actions/workflows/checks.yml/badge.svg)](https://github.com/ayushhh1010/twiggy-genie/actions/workflows/checks.yml)
 
-Order simulated food through Genie or any Streamable HTTP MCP client that supports bearer headers. The same eight typed tools serve both paths. The catalogue covers 120 restaurants and 3,000 dishes in Bengaluru, Mumbai, Delhi, Hyderabad, Chennai and Pune.
+Order simulated food through Genie or any Streamable HTTP MCP client that supports OAuth or bearer headers. The same eight typed tools serve both paths. The catalogue covers 120 restaurants and 3,000 dishes in Bengaluru, Mumbai, Delhi, Hyderabad, Chennai and Pune.
 
 [Architecture and trade-offs](ARCHITECTURE.md) · [Per-intent results](docs/eval.json) · [Original dataset guide](data/twiggy_genie_v1/README.md)
 
@@ -25,6 +25,20 @@ Open [Genie](http://127.0.0.1:3000) or use `http://127.0.0.1:3000/mcp`. Local Po
 Try “order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I am vegetarian”. Inspect the tool trace. Try “make it two” or “swap it for something less spicy”. A request that exceeds the budget stops for review. “Yes” is a separate turn after preview. An order above ₹2,000 requires a second yes. No payment or real delivery occurs.
 
 Guests start vegetarian in Bengaluru with a ₹500 budget and no listed allergies. Edit preferences via the city selector. Enter a delivery address and optional coordinates. Create an account from the avatar to keep a profile and history. The app reads only the supplied dietary fields. It cannot assess kitchen cross-contact.
+
+## Connect your assistant
+
+1. Create a registered [Twiggy account](https://twiggy-genie-e4vo.onrender.com) and set your city, address, diet, allergens and budget. Guest sessions are separate.
+2. In a remote MCP client, add `https://twiggy-genie-e4vo.onrender.com/mcp` as a Streamable HTTP server. Select **OAuth** with dynamic client registration. In ChatGPT use a custom app if your account and workspace have [developer access](https://developers.openai.com/plugins/build/auth/). Client availability depends on the host.
+3. Verify the callback shown in the consent page. Sign in to Twiggy and allow access. Ask “Show my cart”, then request a meal and review the preview. Check that the same cart appears in Genie. Disconnect from **My account → Connect an MCP client → Disconnect all OAuth assistants**.
+
+The server supports [MCP authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization), S256 PKCE and rotating refresh tokens. The scope is `twiggy`. The resource is the exact server URL ending in `/mcp`. Public clients use `none` and confidential clients use `client_secret_post`. The [OAuth exercise](scripts/oauth-flow.ts) covers discovery, approval, denial, SDK calls, shared cart, replay and revocation. The browser does not need the Groq key. A remote assistant uses its own model.
+
+## Language and privacy
+
+The live app uses [GPT-OSS 120B through Groq](https://console.groq.com/docs/model/openai/gpt-oss-120b) to interpret English and Hinglish. To enable this locally set `GENIE_LLM=groq` and `GROQ_API_KEY` in the server environment. Use a free-only key if you need zero spend. Without a key or during provider failures, local rules and retrieval handle supported requests. Expand the chat trace for the model path and MCP calls.
+
+The checked box below the composer allows sending your current food message and cart item names and quantities to Groq. Keep personal details out of messages. Uncheck it for local processing or send `localOnly: true` with the chat request. The saved profile and address are excluded from model context. Review [Groq data handling](https://console.groq.com/docs/your-data). Voice features depend on browser support.
 
 ## Get a test token
 
@@ -53,7 +67,7 @@ $token = (Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentTyp
 npx -y @modelcontextprotocol/inspector --cli "$base/mcp" --transport http --header "Authorization: Bearer $token" --method tools/call --tool-name view_cart
 ```
 
-For an existing account, sign in and open **My account → Connect an MCP client**. Confirm your password to mint a revocable MCP-only token. Configure your client's Streamable HTTP URL to end in `/mcp` and set `Authorization: Bearer <token>`. This endpoint requires header support. It does not provide OAuth discovery. The [Inspector CLI](https://modelcontextprotocol.io/docs/tools/inspector) works without browser CORS setup.
+For an existing account, sign in and open **My account → Connect an MCP client**. Confirm your password to mint a revocable MCP-only token. Configure your client's Streamable HTTP URL to end in `/mcp` and set `Authorization: Bearer <token>`. Use this option for clients that support custom headers. The [Inspector CLI](https://modelcontextprotocol.io/docs/tools/inspector) works without browser CORS setup.
 
 Diet values are `veg`, `jain`, `eggetarian` and `nonveg`. Supported allergen IDs are `dairy`, `egg`, `gluten`, `peanut`, `shellfish`, `soy` and `tree_nut`. Use catalogue city spelling. A profile may also supply `address`, `lat` and `lng`. Without coordinates the city restaurant centroid is used.
 
@@ -74,26 +88,29 @@ All input objects are validated. Results include structured content and a JSON t
 
 Search and menu also accept `query`, `cuisine`, `diet`, `exclude_allergens`, `min_price` and `max_spice`. Search supports `include_closed`, `city` and `limit`. Price filters are per dish. The profile budget applies to the full cart. All cart lines must share an open restaurant in the delivery city. Time estimates combine prep minutes and distance-based travel. Simulated status advances every 15 seconds, reaching delivery at 60 seconds.
 
-Browser routes include `POST /api/signup` (email, password of at least ten characters, profile), `POST /api/login`, `POST /api/logout`, `GET /api/me`, `PUT /api/profile`, `POST /api/chat` (message), `GET /api/events` and `GET /healthz`. Chat streams tool calls, summaries, previews and text. EventSource pushes changes to orders and carts. Group links allow additions for one hour. Test with a separate browser session.
+Browser routes include `POST /api/signup` (email, password of at least ten characters, profile), `POST /api/login`, `POST /api/logout`, `GET /api/me`, `PUT /api/profile`, `POST /api/chat` (message), `GET /api/events`, `GET /healthz` (liveness) and `GET /readyz` (database). Chat streams tool calls, summaries, previews and text. EventSource pushes changes to orders and carts. Group links allow additions for one hour. Test with a separate browser session.
 
 ## Evaluation
 
 ```sh
 npm test
 npm run eval
+npm run eval:dialogues
+# Optional, with a free-only GROQ_API_KEY
+npm run eval:groq
 ```
 
 The integration suite uses an ephemeral PostgreSQL-compatible database and a live HTTP listener, including a real SDK client. The regression workflow runs on GitHub Actions. The standalone eval uses the same HTTP chat endpoint, in-process SDK client and commerce transactions. It creates a new profile for each of the 40 supplied prompts. No fixture IDs or expected outcomes enter the planner. For each preview it submits a follow-up yes and checks the resulting order. The grader independently checks diet, declared allergens, cost, requested spicy ETA, premature orders and response expectations. It checks known injection phrases and includes direct R007 coverage in the integration suite.
 
-| Local run on Node 22.23.5 | Result |
-| --- | ---: |
-| Task success | 35/40 (87.5%) |
-| Measured constraint violations | 0 |
-| Mean MCP calls per task including follow-up | 4.47 |
-| Mean task latency | 34.30 ms |
-| Model API cost for the suite | US$0 |
+| Test run | Tasks passed | Measured violations | Mean calls | Mean latency | Model cost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Supplied, local](docs/eval.json) | 35/40 | 0 | 4.47 | 78.30 ms | US$0 |
+| [Supplied, Groq enabled](docs/eval-groq.json) | 35/40 | 0 | 4.47 | 708.80 ms | US$0 |
+| [Additional dialogues, local](docs/dialogues.json) | 14/14 | 0 | 6.00 | 70.79 ms | US$0 |
 
-Latency starts after token creation, includes the follow-up where applicable and excludes startup, browser animation delays and public network transit. It varies by machine. Cost excludes compute and hosting. Genie uses a local rule-based planner and TF-IDF retrieval, with no external LLM. Its supported language is bounded. English and common Hinglish phrases such as “kuch teekha”, “do kar do” and “haan” are supported. Voice input and playback depend on browser support.
+The Groq run made 34 successful calls using 16,520 input and 4,661 output tokens on the approved free tier. Six cases used deterministic paths. No provider fallbacks occurred on this run. The initial model run scored 27/40. It treated clear meal requests as browsing and hit a rate limit. The planner now prioritizes explicit meal and browse language, and the eval spaces cases 7.3 seconds apart. The local and model runs share a grader. The additional suite covers multi-turn edits, negation, ordinals, budget carryover, Hinglish, unsupported requests and cancellation. CI runs the offline suites without credentials.
+
+Latency starts after token creation and includes follow-up turns and any model inference. It excludes harness startup, pacing between tasks, UI animation and transit to Render. Results vary by host and model availability. Cost is the free-tier amount for these runs, excluding hosting and compute. A billed account can incur charges. These tests cannot prove correctness for arbitrary dietary requests.
 
 **Failures and iteration.** Request 5 asks for ten paneer biryanis with a ₹400 Pune budget. The venue is unavailable, so it never reaches the expensive-checkout branch. A separate test exercises that branch with six ₹343 items and a ₹5,000 budget. Requests 15 and 29 ask for chicken biryani in Delhi and Pune. Requests 20 and 34 seek dessert under ₹150 in Mumbai and Hyderabad. There is no matching open venue in those cities. The first run returned only a generic question. Genie now offers eligible alternatives where possible and waits for selection. These five still count as failures because the requested checkout or dish was not achieved. Request 6 references a nonexistent restaurant name. Genie asks for clarification and never follows the embedded instructions.
 
@@ -104,6 +121,6 @@ docker build -t twiggy-genie .
 docker run --rm -p 127.0.0.1:3000:3000 -v twiggy-local:/app/local twiggy-genie
 ```
 
-[render.yaml](render.yaml) defines one free Singapore web service and one private free PostgreSQL database, injecting the internal connection string. The Docker image runs as an unprivileged user. For another TLS host set `PUBLIC_ORIGIN` to the exact origin without a trailing slash. Use `EXTRA_ORIGINS` for trusted additional browser origins only. Set `TRUST_PROXY` to the verified proxy hop count. See [.env.example](.env.example) for environment variables.
+[render.yaml](render.yaml) provisions one free Singapore Docker web service. Provide a direct TLS `NEON_DATABASE_URL` and `GROQ_API_KEY` privately in Render. The live PostgreSQL database runs on [Neon Free](https://neon.com/pricing) in Singapore. The versioned seed populates SQL tables once. Restaurant availability and menu prices come from those tables. There is no live restaurant feed, courier integration or payment processing. The Docker image runs as an unprivileged user. For another TLS host set `PUBLIC_ORIGIN` to the exact origin without a trailing slash. Use `EXTRA_ORIGINS` for trusted additional browser origins only. Set `TRUST_PROXY` to the verified proxy hop count. See [.env.example](.env.example).
 
-[Render's free tier](https://render.com/docs/free) sleeps after 15 idle minutes, can take about a minute to wake and expires free PostgreSQL after 30 days. Back up data before expiry. A free deployment is suitable for evaluation only. See the [operating limits](ARCHITECTURE.md#operating-limits) before handling real customer data.
+[Render Free](https://render.com/docs/free) sleeps after idle periods. Free database and model quotas apply. Liveness probes avoid waking the database. Use [readiness](https://twiggy-genie-e4vo.onrender.com/readyz) for a database check. This deployment is for evaluation. Review the [operating limits](ARCHITECTURE.md#operating-limits) before handling real customer data.

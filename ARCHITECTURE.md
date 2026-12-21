@@ -10,7 +10,9 @@ flowchart LR
     Web -->|cart edits| API[HTTP handlers]
     Tools --> Commands[Commerce commands]
     API --> Commands
-    Commands --> Catalog[Validated, immutable catalog]
+    Genie -.->|structured intent only| Groq[GPT-OSS 120B]
+    External -->|OAuth with PKCE| Consent[Consent and token service]
+    Consent --> DB
     Commands --> DB[(PostgreSQL)]
     DB --> Status[Order status projection]
     Status -->|SSE| Web
@@ -23,6 +25,12 @@ flowchart LR
 * Origin checks run before authenticated routes. A browser origin must be configured. Non-browser clients may omit Origin. Use a trusted reverse proxy, TLS and the correct proxy-hop count. Do not give external MCP credentials to an untrusted agent.
 * Accounts hold profile and versioned cart state in JSONB. Locking a single account row serializes cart commands, preview issuance, placement and cancellation. Session and order rows have owner foreign keys. Order snapshots preserve quantities, prices and address independent of later profile changes. The service records only short-lived conversation state, not a full chat transcript.
 * Group invitations are 256-bit capabilities, stored as digests and sent in URL fragments. The join page posts the key in JSON. The host lock protects additions. Only one active invitation per host is valid, for up to an hour. Revocation, clearing or placement closes it. Participants can see eligible menu items and add one serving, subject to both profiles. They cannot read the host’s address or place the order through this endpoint.
+
+## Remote authorization
+
+The same origin serves protected-resource discovery for /mcp and the authorization server. The SDK implements registration and authorization-code validation with S256 PKCE. The provider permits HTTPS or loopback callbacks and binds consent to an HttpOnly nonce, exact origin, registered redirect and fresh password check. The consent screen shows the requested callback because dynamic registration alone establishes no client trust. Only approve expected destinations.
+
+The single `twiggy` scope grants the eight MCP tools. Codes last 90 seconds. Access tokens last up to an hour and cannot use account endpoints. Rotation replaces access and refresh tokens within a 30-day grant. Reusing a spent refresh token revokes the grant. Clients can revoke a token, and the user can disconnect all assistants in My account. Database rows contain digests for session tokens, refresh tokens, codes and confidential client secrets.
 
 ## Why checkout lives in code
 
@@ -37,7 +45,9 @@ Genie accepts a short list of standalone approvals such as “yes” and “haan
 
 ## Deciding when to ask
 
-The local planner extracts dish names, city-scoped restaurants, quantity, price, spice, time and diet from the message. It uses word and character-trigram TF-IDF nearest-neighbour retrieval for colloquial food requests. Its index contains only dish names, cuisines and curated phrases. Retrieved hints can suggest options, never confirm orders. This design needs no model key or outbound model call. It has narrower language coverage than a general LLM.
+The local planner extracts dish names, city-scoped restaurants, quantity, price, spice, time and diet from the message. It uses word and character-trigram TF-IDF nearest-neighbour retrieval for colloquial food requests. Its index contains only dish names, cuisines and curated phrases. Retrieved hints can suggest options, never confirm orders. This path works independently of Groq.
+
+With Groq enabled, Genie sends the current request and cart item names and quantities to GPT-OSS 120B for structured interpretation. It excludes saved profile fields, credentials, history and restaurant descriptions from the payload. Free text can still contain personal information. The browser offers a local mode, and obvious credential, email and long number patterns bypass inference. Local mode is also available via `localOnly: true` on chat. The model returns validated slots, never executable calls or confirmation IDs. Explicit exclusions are unioned, numeric caps take the stricter value and the commerce transaction verifies profile and cart limits again. Requests time out after 6.5 seconds. A capacity bound, provider backoff and local fallback protect the free quota. Trace metadata reports the path, token usage when available and elapsed time.
 
 * A definite, feasible food request can edit the cart and trigger a preview. “Make it two” uses the existing line. A swap replaces a line atomically, with a strictly lower spice threshold for “less spicy”.
 * A vague request, ambiguous line, uncertain match or unsupported constraint calls for one question. A user can select an offered option by ordinal. Alternatives are opt-in. The planner will not silently cross a city boundary.
@@ -46,11 +56,15 @@ The local planner extracts dish names, city-scoped restaurants, quantity, price,
 
 ## Data and simulator assumptions
 
-The trusted schema excludes restaurant descriptions entirely. The dataset includes 430 zero-spice items despite documenting a minimum of one. Preserve 0–5. Treat is_open as authoritative and open_hours as display metadata. Veg permits only veg rows. Jain also requires jain_friendly. Eggetarian accepts veg and egg. Nonveg permits all three. Declared allergens are always excluded. The dataset cannot establish kitchen cross-contact safety.
+PostgreSQL holds one row per restaurant and dish. An advisory lock protects schema setup and the versioned first seed. The checked-in dataset still provides known vocabulary and reference coordinates. Search and menus read the database. Cart and checkout transactions hold shared locks on live item and restaurant rows and recalculate price and eligibility. The trusted schema excludes restaurant descriptions entirely. The dataset includes 430 zero-spice items despite documenting a minimum of one. Preserve 0–5. Treat is_open as authoritative and open_hours as display metadata. Veg permits only veg rows. Jain also requires jain_friendly. Eggetarian accepts veg and egg. Nonveg permits all three. Declared allergens are always excluded. The dataset cannot establish kitchen cross-contact safety.
 
 Travel is the ceiling of great-circle kilometres divided by 25 km/h, converted to minutes. Provide paired latitude and longitude in Preferences for a specific location. Free-text addresses are delivery labels. With no coordinates the reference point is the mean of the city's 20 restaurant coordinates. Restaurant ETA is the fastest eligible dish. A cart uses the slowest dish at its one venue. Prices are whole rupees with no invented fees. Profile budget is a hard cap until changed.
 
 Orders progress on elapsed time since the persisted creation timestamp. The five states start at 0, 15, 30, 45 and 60 seconds. Cancellation is possible only before PREPARING. Reads compute the state, so restarts need no timer recovery. Web SSE polls authoritative state every two seconds per connection, sends changes and reconnects periodically. This accelerated simulation runs independently of displayed delivery ETA.
+
+## One-time transfer to Neon
+
+The live deployment uses a bounded Node pg pool and a direct TLS connection with full verification. A new installation sets only NEON_DATABASE_URL, leaving DB_PHASE unset. The old Render installation also had DATABASE_URL. To migrate, deploy the same version to all writers with DB_PHASE=prepare. Verify the destination seed and a blank account database. Once old writers drain, deploy DB_PHASE=migrate. The old route acquires a write fence before the copy. The destination transaction checks all catalogue and account records by canonical JSON, including sessions, orders, grants and carts, before committing the primary marker. A mismatch leaves writes paused for investigation. Fix the cause and retry with the same destination. Never restart a pre-fence build or reopen the retired store for writes. After success the primary marker bypasses the legacy connection on subsequent starts. DB_PHASE=primary requires this marker. The former database remains a frozen snapshot until expiry.
 
 ## Operating limits
 
