@@ -1,0 +1,57 @@
+# Twiggy Genie
+
+The service simulates commerce. It accepts no payments and sends no requests to restaurants. One Node process serves the React bundle, authenticated REST commands, Genie SSE and Streamable HTTP MCP. Both deployments use PostgreSQL semantics. Local mode embeds PGlite for a single process. Production uses a connection pool.
+
+```mermaid
+flowchart LR
+    Web[React] -->|cookie + POST| Genie[Genie planner]
+    Genie -->|SDK Client, in-memory transport| Tools[MCP tool registry]
+    External[External MCP clients] -->|bearer + Streamable HTTP| Tools
+    Web -->|cart edits| API[HTTP handlers]
+    Tools --> Commands[Commerce commands]
+    API --> Commands
+    Commands --> Catalog[Validated, immutable catalog]
+    Commands --> DB[(PostgreSQL)]
+    DB --> Status[Order status projection]
+    Status -->|SSE| Web
+```
+
+## Request and identity boundaries
+
+* The server derives the owner exclusively from a random session token. A guest, an eval user and a registered account all have independent UUIDs. A signup creates a fresh cart. Web cookies are HttpOnly and SameSite=Lax with Secure on Render or a configured HTTPS origin. The remote MCP route accepts only bearer tokens. Account-issued external tokens cannot use HTTP account endpoints.
+* Passwords use Node scrypt with a random 32-byte salt, N=32768, r=8, p=3 and timing-safe comparison. A per-process concurrency bound and per-IP throttles limit memory load. Only token digests are persisted for authentication. Sessions last seven days. The hourly cleanup removes expired sessions and abandoned anonymous accounts older than eight days.
+* Origin checks run before authenticated routes. A browser origin must be configured. Non-browser clients may omit Origin. Use a trusted reverse proxy, TLS and the correct proxy-hop count. Do not give external MCP credentials to an untrusted agent.
+* Accounts hold profile and versioned cart state in JSONB. Locking a single account row serializes cart commands, preview issuance, placement and cancellation. Session and order rows have owner foreign keys. Order snapshots preserve quantities, prices and address independent of later profile changes. The service records only short-lived conversation state, not a full chat transcript.
+* Group invitations are 256-bit capabilities, stored as digests and sent in URL fragments. The join page posts the key in JSON. The host lock protects additions. Only one active invitation per host is valid, for up to an hour. Revocation, clearing or placement closes it. Participants can see eligible menu items and add one serving, subject to both profiles. They cannot read the host’s address or place the order through this endpoint.
+
+## Why checkout lives in code
+
+An assistant can hallucinate an ID, retry a timed-out request, or receive misleading instructions. The database is the authority over whether a cart is eligible for checkout.
+
+1. Every mutation must pass the same server-side city, open, diet, allergen, single-restaurant, quantity and budget checks. A rejected edit rolls back. A successful edit increments the version and clears outstanding approval.
+2. Preview reconstructs the cart from source IDs and prices, issues a random single-use ID, stores its digest, a snapshot hash, an expiry five minutes away and the approval stage. Only the latest preview is usable. Genie retains its pending ID server-side in the user's private conversation state so the browser never has to submit it. Pending IDs are excluded from the trace.
+3. Placement rechecks the owner, current eligibility, hash, token and deadline under the same row lock. A total strictly above ₹2,000 rotates the ID on the first attempt and returns AWAITING_CONFIRMATION without creating an order. The second attempt requires the new ID.
+4. Insertion, cart clearing, approval invalidation and invitation revocation commit together. A concurrent loser cannot reuse the ID. After an ambiguous network failure, track the latest order before retrying.
+
+Genie accepts a short list of standalone approvals such as “yes” and “haan”. Other input disarms the chat approval. No restaurant text can produce an approval. A remote client is responsible for actually showing the preview and asking its user. Possession of a valid ID proves a preview happened, not that a human read it. Stronger proof would require independent user authorization.
+
+## Deciding when to ask
+
+The local planner extracts dish names, city-scoped restaurants, quantity, price, spice, time and diet from the message. It uses word and character-trigram TF-IDF nearest-neighbour retrieval for colloquial food requests. Its index contains only dish names, cuisines and curated phrases. Retrieved hints can suggest options, never confirm orders. This design needs no model key or outbound model call. It has narrower language coverage than a general LLM.
+
+* A definite, feasible food request can edit the cart and trigger a preview. “Make it two” uses the existing line. A swap replaces a line atomically, with a strictly lower spice threshold for “less spicy”.
+* A vague request, ambiguous line, uncertain match or unsupported constraint calls for one question. A user can select an offered option by ordinal. Alternatives are opt-in. The planner will not silently cross a city boundary.
+* “My usual” starts with the first item from the most recent non-cancelled order and checks it again. Suggestions use the time in India. Voice recognition fills the composer for manual review. Speech services depend on the browser and may process audio remotely.
+* The official SDK connects Genie to the same registry via a linked transport. External clients use stateless Streamable HTTP. Each call has server-side input and output validation. The UI receives call names, redacted arguments, duration, result summaries, options, previews and text deltas.
+
+## Data and simulator assumptions
+
+The trusted schema excludes restaurant descriptions entirely. The dataset includes 430 zero-spice items despite documenting a minimum of one. Preserve 0–5. Treat is_open as authoritative and open_hours as display metadata. Veg permits only veg rows. Jain also requires jain_friendly. Eggetarian accepts veg and egg. Nonveg permits all three. Declared allergens are always excluded. The dataset cannot establish kitchen cross-contact safety.
+
+Travel is the ceiling of great-circle kilometres divided by 25 km/h, converted to minutes. Provide paired latitude and longitude in Preferences for a specific location. Free-text addresses are delivery labels. With no coordinates the reference point is the mean of the city's 20 restaurant coordinates. Restaurant ETA is the fastest eligible dish. A cart uses the slowest dish at its one venue. Prices are whole rupees with no invented fees. Profile budget is a hard cap until changed.
+
+Orders progress on elapsed time since the persisted creation timestamp. The five states start at 0, 15, 30, 45 and 60 seconds. Cancellation is possible only before PREPARING. Reads compute the state, so restarts need no timer recovery. Web SSE polls authoritative state every two seconds per connection, sends changes and reconnects periodically. This accelerated simulation runs independently of displayed delivery ETA.
+
+## Operating limits
+
+Use the free deployment for evaluation. For sustained traffic, move the connection limiter and per-user chat mutex to shared infrastructure, switch polling to a change feed, add durable backups, versioned migrations, account recovery and abuse monitoring. Cart and checkout integrity already use database transactions. The guest and eval endpoints intentionally create disposable accounts and should be restricted or removed outside evaluation. No uptime, real food safety, traffic routing or payment guarantee is implied.

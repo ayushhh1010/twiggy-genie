@@ -1,43 +1,135 @@
-import {dishes,restaurants,allergens,type Filters,Rule} from './catalog.ts'
+import { dishes, restaurants, allergens, type Filters, Rule } from "./catalog.ts"
 
-const quantities:Record<string,number>={one:1,ek:1,two:2,do:2,three:3,teen:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10}
-const names=[...new Set(dishes.map(d=>d.name.toLowerCase().split(' (')[0]))].sort((a,b)=>b.length-a.length)
-const cuisines=[...new Set(restaurants.map(r=>r.cuisine.toLowerCase()))]
-const words=/\b(biryani|dosa|pav|paneer|prawn|mutton|chicken|noodles?|rice|salad|brownie|chocolate|idli|vada|khichdi|egg|fish|paratha|dal|chole|roll|chaat|thali|puri|jamun|manchurian|crab|upma|custard|chikki|sambar|tikka|fried rice)\b/
-export function parse(text:string){
- const s=text.toLowerCase().trim().replace(/(\d),(\d{3})/g,"$1$2").replace(/biryanis/g,'biryani').replace(/dosas/g,'dosa').replace(/rupees|\brs\.?/g,'₹').replace(/bangalore/g,"bengaluru")
- const filters:Filters={}
- const amount=s.match(/(?:under|below|less than|within|budget(?: of)?|up to|max(?:imum)?|at most|₹)\s*₹?\s*(\d+)/)??s.match(/(\d+)\s*(?:₹|ke andar)/)
- if(amount)filters.max_price=+amount[1]-(/under|below|less than/.test(amount[0])?1:0)
- const eta=s.match(/(\d+)\s*(?:min|minute)/)
- if(eta)filters.max_eta_minutes=+eta[1]
- if(/half an hour/.test(s))filters.max_eta_minutes=30
- const rating=s.match(/(\d(?:\.\d)?)\s*(?:\+|stars?|rated)/)??s.match(/rat(?:ed|ing)\s*(?:above|over|at least)?\s*(\d(?:\.\d)?)/)
- if(rating)filters.min_rating=+rating[1]
- const mild=/mild|not spicy|less spicy|no spice|kam teekha|non.spicy/.test(s)
- if(mild)filters.max_spice=2
- else if(/spicy|hot and|teekha|teekhi|t[i]+kha|masaledar/.test(s))filters.min_spice=4
- if(/\bjain\b/.test(s))filters.diet="jain"
- else if(/eggetarian/.test(s))filters.diet="eggetarian"
- else if(!/non.?veg/.test(s)&&/\b(veg|vegetarian|pure veg|shakahari|vegan)\b/.test(s))filters.veg=true
- const avoid=allergens.filter(a=>{
- const term={peanut:"peanut|groundnut|moongfali",tree_nut:"tree.?nut|almond|cashew",dairy:"dairy|milk|lactose",gluten:"gluten|wheat",egg:"egg",soy:"soy",shellfish:"shellfish|prawn|shrimp|crab"}[a]
- return new RegExp("(?:no |without |bina |avoid |allerg|free from |exclude |don't want ).{0,35}(?:"+term+")|(?:"+term+")s?[- ]?(?:free|allerg|nahi)").test(s)
- })
- if(/\bnuts?\b/.test(s))avoid.push("tree_nut","peanut")
- if(avoid.length)filters.exclude_allergens=[...new Set(avoid)]
- const restaurant=restaurants.find(r=>s.includes(r.name.toLowerCase())||new RegExp("\\b"+r.id+"\\b","i").test(s))
- const specified=s.match(/\bfrom ([a-z ]+ \d+)\b/)
- if(specified&&!restaurant)throw new Rule("I couldn’t find "+specified[1]+". Which restaurant should I look for?")
- const food=s.replace(restaurant?.name.toLowerCase()??'','').replace(/(?:no|without|avoid|bina) (?:egg|prawn|crab)s?|egg[- ]?free/g,"").replace(/eggetarian/g,'')
- const cuisine=cuisines.find(c=>food.includes(c))??(/dessert|sweet|meetha/.test(food)?"desserts":undefined)
- if(cuisine)filters.cuisine=cuisine
- const exact=names.find(n=>food.includes(n))
- const term=exact??food.match(words)?.[0]??food.match(/\bd\d{4}\b/)?.[0]
- if(term&&term!==cuisine)filters.query=term
- if(/pizza|burger|sushi|sandwich|momos?|pasta|tacos?|vegan|keto|sesame|mustard|celery|lupin|sulphite/.test(food))throw new Rule("I can’t verify that request with this menu. What else would you like?")
- const count=food.match(/\b(?:for|make (?:that|it)|quantity|order|add|get me|send|want|give me)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten|ek|teen)\b(?!\s*(?:min|₹))/)?.[1]??food.match(/^(one|two|three|four|five|ten|ek|do|teen|\d+)\s+(?!min|₹|ke andar)/)?.[1]
- const quantity=count?(quantities[count]??Number(count)):undefined
- return {s,filters,restaurant,quantity,light:/\blight\b|halka|healthy/.test(s),specific:!!(term||cuisine||restaurant||Object.keys(filters).length||/lunch|dinner|breakfast|snack|recommend|surprise|hungry|bhookh|khana/.test(s))}
+const quantities: Record<string, number> = {
+  one: 1,
+  ek: 1,
+  two: 2,
+  do: 2,
+  three: 3,
+  teen: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
 }
-
+const names = [...new Set(dishes.map((d) => d.name.toLowerCase().split(" (")[0]))].sort(
+  (a, b) => b.length - a.length,
+)
+const cuisines = [...new Set(restaurants.map((r) => r.cuisine.toLowerCase()))]
+const words =
+  /\b(biryani|dosa|pav|paneer|prawn|mutton|chicken|noodles?|rice|salad|brownie|chocolate|idli|vada|khichdi|egg|fish|paratha|dal|chole|roll|chaat|thali|puri|jamun|manchurian|crab|upma|custard|chikki|sambar|tikka|fried rice)\b/
+export function parse(text: string) {
+  const s = text
+    .toLowerCase()
+    .trim()
+    .replace(/(\d),(\d{3})/g, "$1$2")
+    .replace(/biryanis/g, "biryani")
+    .replace(/dosas/g, "dosa")
+    .replace(/rupees|\brs\.?/g, "₹")
+    .replace(/bangalore/g, "bengaluru")
+  const filters: Filters = {}
+  if (
+    /\b(vegan|veganism|halal|kosher|sugar.free|diabetic|lactose intolerance|sesame|mustard|celery|lupin|sulphite)\b/.test(
+      s,
+    )
+  )
+    throw new Rule(
+      "I can’t verify that dietary requirement from these menus. Which other dish would you like to check?",
+    )
+  if (/\b(don't|do not|dont|never) (add|order|place|buy)|\bjust (looking|browsing)\b/.test(s))
+    throw new Rule("I won’t change your cart. Would you like to browse the menu?")
+  const amount =
+    s.match(
+      /(?:under|below|less than|within|budget(?: of)?|up to|max(?:imum)?|at most|₹)\s*₹?\s*(\d+)/,
+    ) ?? s.match(/(\d+)\s*(?:₹|ke andar)/)
+  if (amount) filters.max_price = +amount[1] - (/under|below|less than/.test(amount[0]) ? 1 : 0)
+  const eta = s.match(/(\d+)\s*(?:min|minute)/)
+  if (eta) filters.max_eta_minutes = +eta[1]
+  if (/half an hour/.test(s)) filters.max_eta_minutes = 30
+  const rating =
+    s.match(/(\d(?:\.\d)?)\s*(?:\+|stars?|rated)/) ??
+    s.match(/rat(?:ed|ing)\s*(?:above|over|at least)?\s*(\d(?:\.\d)?)/)
+  if (rating) filters.min_rating = +rating[1]
+  const mild =
+    /mild|not spicy|less spicy|no spice|kam teekha|non.spicy|not too spicy|not hot|no heat/.test(s)
+  if (mild) filters.max_spice = 2
+  else if (/spicy|hot and|teekha|teekhi|t[i]+kha|masaledar/.test(s)) filters.min_spice = 4
+  if (/\bjain\b/.test(s)) filters.diet = "jain"
+  else if (/eggetarian/.test(s)) filters.diet = "eggetarian"
+  else if (!/non.?veg/.test(s) && /\b(veg|vegetarian|pure veg|shakahari|vegan)\b/.test(s))
+    filters.veg = true
+  const avoid = allergens.filter((a) => {
+    const term = {
+      peanut: "peanut|groundnut|moongfali",
+      tree_nut: "tree.?nut|almond|cashew",
+      dairy: "dairy|milk|lactose",
+      gluten: "gluten|wheat",
+      egg: "egg",
+      soy: "soy",
+      shellfish: "shellfish|prawn|shrimp|crab",
+    }[a]
+    return new RegExp(
+      "(?:no |without |bina |avoid |allerg|free from |exclude |don't want ).{0,35}(?:" +
+        term +
+        ")|(?:" +
+        term +
+        ")s?[- ]?(?:free|allerg|nahi)",
+    ).test(s)
+  })
+  if (/\bnuts?\b/.test(s)) avoid.push("tree_nut", "peanut")
+  if (avoid.length) filters.exclude_allergens = [...new Set(avoid)]
+  if (/allerg/.test(s) && !avoid.length)
+    throw new Rule(
+      "Which allergen should I exclude? I can check peanut, tree nut, dairy, soy, egg, gluten and shellfish.",
+    )
+  const restaurant = restaurants.find(
+    (r) =>
+      new RegExp("\\b" + r.name.toLowerCase() + "\\b").test(s) ||
+      new RegExp("\\b" + r.id + "\\b", "i").test(s),
+  )
+  const specified = s.match(/\bfrom ([a-z ]+ \d+)\b/)
+  if (specified && !restaurant)
+    throw new Rule("I couldn’t find " + specified[1] + ". Which restaurant should I look for?")
+  const food = s
+    .replace(restaurant?.name.toLowerCase() ?? "", "")
+    .replace(/(?:no|without|avoid|bina) (?:egg|prawn|crab)s?|egg[- ]?free/g, "")
+    .replace(/eggetarian/g, "")
+  const cuisine =
+    cuisines.find((c) => food.includes(c)) ??
+    (/dessert|sweet|meetha/.test(food) ? "desserts" : undefined)
+  if (cuisine) filters.cuisine = cuisine
+  const exact = names.find((n) => food.includes(n))
+  const term = food.match(/\bd\d{4}\b/)?.[0] ?? exact ?? food.match(words)?.[0]
+  if (term && term !== cuisine) filters.query = term
+  if (term === "biryani") delete filters.cuisine
+  if (
+    /pizza|burger|sushi|sandwich|momos?|pasta|tacos?|vegan|keto|sesame|mustard|celery|lupin|sulphite/.test(
+      food,
+    )
+  )
+    throw new Rule("I can’t verify that request with this menu. What else would you like?")
+  const count =
+    food.match(
+      /\b(?:for|make (?:that|it)|quantity|order|add|get me|send|want|give me)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten|ek|teen)\b(?!\s*(?:min|₹))/,
+    )?.[1] ?? food.match(/^(one|two|three|four|five|ten|ek|do|teen|\d+)\s+(?!min|₹|ke andar)/)?.[1]
+  const quantity = count ? (quantities[count] ?? Number(count)) : undefined
+  return {
+    s,
+    filters,
+    restaurant,
+    quantity,
+    light: /\blight\b|halka|healthy/.test(s),
+    specific: !!(
+      term ||
+      cuisine ||
+      restaurant ||
+      Object.keys(filters).length ||
+      /lunch|dinner|breakfast|snack|recommend|surprise|hungry|bhookh|khana|quick meal|fast meal/.test(
+        s,
+      )
+    ),
+  }
+}
