@@ -41,6 +41,10 @@ const cartSchema = z.object({
 export type Cart = z.infer<typeof cartSchema>
 const orderSchema = z.object({
   order_id: z.uuid(),
+  reference: z
+    .string()
+    .regex(/^[a-f0-9]{6}$/)
+    .describe("Last six characters of the order ID"),
   status: z.enum(stages),
   created_at: z.string(),
   address: z.string(),
@@ -68,9 +72,28 @@ const previewSchema = cartSchema.extend({
 })
 const approval = z.object({ confirmation_id: z.string().min(1).max(150) }).strict()
 const empty = z.object({}).strict()
-const byOrder = z
-  .object({ order_id: z.uuid().optional().describe("Defaults to latest order") })
-  .strict()
+const tracking = z.strictObject({
+  order_id: z
+    .union([z.uuid(), z.string().regex(/^[a-fA-F0-9]{6,12}$/)])
+    .optional()
+    .describe(
+      "Full order ID or its last 6–12 hex characters. Omit for the latest order and recent history.",
+    ),
+  recent_limit: z
+    .int()
+    .min(1)
+    .max(10)
+    .optional()
+    .describe("Recent summary count when order_id is omitted. Defaults to 5."),
+})
+const summary = orderSchema
+  .pick({ order_id: true, reference: true, created_at: true, status: true })
+  .extend({
+    restaurant_name: cartSchema.shape.restaurant_name,
+    total: z.int(),
+    currency: z.literal("INR"),
+  })
+const tracked = orderSchema.extend({ recent_orders: z.array(summary).max(10).optional() })
 export const specs = {
   search_restaurants: [
     searchIn,
@@ -91,7 +114,7 @@ export const specs = {
   preview_order: [
     empty,
     previewSchema,
-    "Review the cart and delivery address. Show the user the preview and ask for confirmation. Valid for five minutes.",
+    "Returns the simulated order total, items, delivery details and a single-use confirmation ID valid for five minutes. No order is placed.",
   ],
   place_order: [
     approval,
@@ -103,10 +126,18 @@ export const specs = {
       confirmation_id: z.string().optional(),
       expires_at: z.string().optional(),
     }),
-    "Only after an explicit yes. Above INR 2000 relay the second preview and wait for another yes before calling again with the new ID.",
+    "Places a simulated food order for the confirmed cart using the confirmation ID from preview_order. Totals above INR 2000 require a second confirmation. No payments or real deliveries.",
   ],
-  track_order: [byOrder, orderSchema, "Track an order owned by this user."],
-  cancel_order: [byOrder.required(), orderSchema, "Cancel user's order before preparation starts."],
+  track_order: [
+    tracking,
+    tracked,
+    "Tracks a simulated order by full ID or unique suffix. Without an ID, returns the latest order and recent_orders with IDs, timestamps, totals and statuses for this account.",
+  ],
+  cancel_order: [
+    z.strictObject({ order_id: z.uuid().describe("Full ID from placement or tracking") }),
+    orderSchema,
+    "Cancels one simulated order by full ID before preparation starts.",
+  ],
 } as const
 export type Tool = keyof typeof specs
 export type Output<K extends Tool> = z.infer<(typeof specs)[K][1]>
@@ -278,16 +309,32 @@ async function execute(q: Query, a: Account, name: Tool, args: unknown) {
       return preview(q, a)
     case "place_order":
       return place(q, a, approval.parse(args).confirmation_id)
-    case "track_order":
+    case "track_order": {
+      const { order_id, recent_limit } = tracking.parse(args)
+      const results = await orders(q, a.id, order_id, recent_limit ?? 5)
+      const latest = results[0]
+      if (!latest) throw new Rule("No matching order", 404)
+      if (order_id) return latest
+      return {
+        ...latest,
+        recent_orders: results.map(({ order_id, reference, created_at, status, cart }) => ({
+          order_id,
+          reference,
+          created_at,
+          status,
+          restaurant_name: cart.restaurant_name,
+          total: cart.total,
+          currency: cart.currency,
+        })),
+      }
+    }
     case "cancel_order": {
       const id = specs[name][0].parse(args).order_id
       const [o] = await orders(q, a.id, id)
       if (!o) throw new Rule("No matching order", 404)
-      if (name === "cancel_order") {
-        if (!["PLACED", "ACCEPTED"].includes(o.status)) throw new Rule("Cancellation window closed")
-        await q("UPDATE orders SET cancelled=true WHERE id=$1 AND owner=$2", [id, a.id])
-        o.status = "CANCELLED"
-      }
+      if (!["PLACED", "ACCEPTED"].includes(o.status)) throw new Rule("Cancellation window closed")
+      await q("UPDATE orders SET cancelled=true WHERE id=$1 AND owner=$2", [id, a.id])
+      o.status = "CANCELLED"
       return o
     }
   }

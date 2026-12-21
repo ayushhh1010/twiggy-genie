@@ -37,6 +37,15 @@ test("actual Streamable HTTP client authenticates and discovers eight fully type
   try {
     const tools = (await client.listTools()).tools
     assert.deepEqual(tools.map((t) => t.name).sort(), Object.keys(specs).sort())
+    const placement = tools.find((t) => t.name === "place_order")!
+    assert.equal(placement.annotations?.destructiveHint, true)
+    assert.equal(placement.annotations?.readOnlyHint, false)
+    assert.deepEqual(placement.inputSchema.required, ["confirmation_id"])
+    assert.match(placement.description!, /simulated food order/)
+    assert.doesNotMatch(
+      placement.description!,
+      /only after|wait for|retry|before calling|classifier/i,
+    )
     for (const t of tools) {
       assert.equal(t.inputSchema.type, "object")
       assert.equal(t.outputSchema?.type, "object")
@@ -57,9 +66,68 @@ test("actual Streamable HTTP client authenticates and discovers eight fully type
       confirmation_id: p.structuredContent.confirmation_id,
     })
     assert.equal(result.structuredContent?.status, "PLACED")
+    const ref = String(result.structuredContent?.reference)
+    assert.equal(ref, String(result.structuredContent?.order_id).slice(-6))
+    const latest = await call("track_order")
+    assert.ok(Array.isArray(latest.structuredContent?.recent_orders))
+    assert.equal(
+      (await call("track_order", { order_id: ref })).structuredContent?.order_id,
+      result.structuredContent?.order_id,
+    )
+    assert.equal((await call("cancel_order", { order_id: ref })).isError, true)
   } finally {
     await client.close()
   }
+})
+test("tracking recovers server history after chat reset and never chooses an ambiguous suffix", async () => {
+  const a = await h.token(profile),
+    b = await h.token(profile)
+  const create = async (t: string) => {
+    await add(t)
+    return place(t, (await tool(t, "preview_order")).confirmation_id)
+  }
+  const first = await create(a)
+  const other = await create(b)
+  const second = await create(a)
+  const ref = "abc901"
+  const id1 = first.order_id.slice(0, -12) + "000001" + ref
+  const id2 = second.order_id.slice(0, -12) + "000002" + ref
+  const id3 = other.order_id.slice(0, -12) + "000003" + ref
+  await h.db.run(async (q) => {
+    for (const [id, original] of [
+      [id1, first],
+      [id2, second],
+      [id3, other],
+    ]) {
+      await q("UPDATE orders SET id=$1 WHERE id=$2", [id, original.order_id])
+    }
+    await q("UPDATE orders SET created_at=now()-interval '90 seconds' WHERE id=$1", [id1])
+  })
+  await tool(a, "cancel_order", { order_id: id2 })
+  await h.request("/api/conversation", a, undefined, "DELETE")
+  const recovered = await tool(a, "track_order")
+  assert.equal(recovered.order_id, id2)
+  assert.deepEqual(
+    recovered.recent_orders.map((o: { order_id: string; status: string }) => [
+      o.order_id,
+      o.status,
+    ]),
+    [
+      [id2, "CANCELLED"],
+      [id1, "DELIVERED"],
+    ],
+  )
+  assert.ok(!JSON.stringify(recovered.recent_orders).includes("address"))
+  assert.equal((await tool(a, "track_order", { recent_limit: 1 })).recent_orders.length, 1)
+  await assert.rejects(tool(a, "track_order", { recent_limit: 11 }), /400/)
+  await assert.rejects(tool(a, "track_order", { order_id: ref }), /409/)
+  await assert.rejects(tool(a, "track_order", { order_id: id3.slice(-12) }), /404/)
+  assert.equal((await tool(b, "track_order", { order_id: ref.toUpperCase() })).order_id, id3)
+  assert.equal((await tool(a, "track_order", { order_id: id1.slice(-12) })).order_id, id1)
+  await assert.rejects(tool(a, "cancel_order", { order_id: ref }), /400/)
+  assert.match((await h.chat(a, "track order #" + ref)).text, /Multiple orders/)
+  assert.match((await h.chat(a, "show recent orders")).text, /cancelled.*delivered/s)
+  assert.match((await h.chat(a, "track order #" + id1)).text, /delivered/)
 })
 test("signup, login, profile update, revocation and wrong credentials", async () => {
   const body = { email: "demo@example.test", password: "correct test password", profile }

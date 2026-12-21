@@ -9,7 +9,7 @@ import { Rule } from "./catalog.ts"
 import type { DB } from "./db.ts"
 
 function server(db: DB, user: string) {
-  const mcp = new McpServer({ name: "twiggy-commerce", version: "1.0.0" })
+  const mcp = new McpServer({ name: "twiggy-commerce", version: "1.1.0" })
   for (const name of Object.keys(specs) as Tool[]) {
     const [inputSchema, outputSchema, description] = specs[name]
     mcp.registerTool(

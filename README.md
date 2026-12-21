@@ -83,8 +83,12 @@ All input objects are validated. Results include structured content and a JSON t
 | view_cart | `{}` | Items, version, ETA, INR total and budget |
 | preview_order | `{}` | Delivery summary and five-minute confirmation_id |
 | place_order | `{"confirmation_id":"<from preview>"}` | One-use checkout. AWAITING_CONFIRMATION requires another user approval and the newly returned ID |
-| track_order | `{}` or `{"order_id":"<uuid>"}` | Latest or specified order for this owner |
-| cancel_order | `{"order_id":"<uuid>"}` | Cancel before PREPARING |
+| track_order | `{}`, `{"recent_limit":2}` or `{"order_id":"abc123"}` | Latest order and recent history, or one order by UUID or unique suffix |
+| cancel_order | `{"order_id":"<uuid>"}` | Full ID only. Cancel before PREPARING |
+
+**Recovering an order in a new chat.** Ask “Show my last two Twiggy orders” or “Track my order ending abc123”. With no ID, `track_order` returns the latest order and `recent_orders` summaries with full IDs, references, timestamps, restaurants, totals and statuses. The default is five summaries, configurable from one to ten. Supplying an ID returns just the matched order. Short references accept the last 6–12 hexadecimal characters, ignoring case. Ambiguous references require a longer suffix or UUID. Only the signed-in owner can retrieve an order. Checkout confirmations expire independently and cannot be recovered from history.
+
+For an existing custom ChatGPT connection, [refresh the tool metadata](https://developers.openai.com/plugins/deploy/connect-chatgpt) after server updates and start a new chat. Tool descriptions describe the transaction. ChatGPT controls its own permission prompts. Twiggy still validates a single-use confirmation, rechecks the cart, and requires a second confirmation for totals above ₹2,000.
 
 Search and menu also accept `query`, `cuisine`, `diet`, `exclude_allergens`, `min_price` and `max_spice`. Search supports `include_closed`, `city` and `limit`. Price filters are per dish. The profile budget applies to the full cart. All cart lines must share an open restaurant in the delivery city. Time estimates combine prep minutes and distance-based travel. Simulated status advances every 15 seconds, reaching delivery at 60 seconds.
 
@@ -104,9 +108,9 @@ The integration suite uses an ephemeral PostgreSQL-compatible database and a liv
 
 | Test run | Tasks passed | Measured violations | Mean calls | Mean latency | Model cost |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [Supplied, local](docs/eval.json) | 35/40 | 0 | 4.47 | 78.30 ms | US$0 |
-| [Supplied, Groq enabled](docs/eval-groq.json) | 35/40 | 0 | 4.47 | 708.80 ms | US$0 |
-| [Additional dialogues, local](docs/dialogues.json) | 14/14 | 0 | 6.00 | 70.79 ms | US$0 |
+| [Supplied, local](docs/eval.json) | 35/40 | 0 | 4.47 | 67.20 ms | US$0 |
+| [Supplied, prior Groq run](docs/eval-groq.json) | 35/40 | 0 | 4.47 | 708.80 ms | US$0 |
+| [Additional dialogues, local](docs/dialogues.json) | 14/14 | 0 | 6.00 | 86.57 ms | US$0 |
 
 The Groq run made 34 successful calls using 16,520 input and 4,661 output tokens on the approved free tier. Six cases used deterministic paths. No provider fallbacks occurred on this run. The initial model run scored 27/40. It treated clear meal requests as browsing and hit a rate limit. The planner now prioritizes explicit meal and browse language, and the eval spaces cases 7.3 seconds apart. The local and model runs share a grader. The additional suite covers multi-turn edits, negation, ordinals, budget carryover, Hinglish, unsupported requests and cancellation. CI runs the offline suites without credentials.
 

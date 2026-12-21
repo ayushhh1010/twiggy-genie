@@ -641,11 +641,13 @@ function App() {
                   <b>
                     {o.cart.restaurant_name} · {money(o.cart.total)}
                   </b>
-                  <small>{new Date(o.created_at).toLocaleString()}</small>
+                  <small>
+                    #{o.reference} · {new Date(o.created_at).toLocaleString()}
+                  </small>
                   <p>{o.cart.items.map((d) => d.quantity + " × " + d.name).join(", ")}</p>
                   <b className="accent">{status(o)}</b>
                   {o === newest && ["PLACED", "ACCEPTED"].includes(o.status) && (
-                    <button className="invite" onClick={() => send("Cancel my order")}>
+                    <button className="invite" onClick={() => send("Cancel order #" + o.order_id)}>
                       Cancel order
                     </button>
                   )}

@@ -70,6 +70,7 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
         }
         return (
           "Order placed! " +
+          (result.reference ? "#" + result.reference + " · " : "") +
           lines(result.cart) +
           " will be delivered to " +
           result.address +
@@ -96,16 +97,45 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
             s,
           )
         ) && specific
-      if (/\b(track|status|where is|where’s|kahan)\b/.test(s)) {
-        const order = await call("track_order")
-        return lines(order.cart) + " · " + order.status.toLowerCase().replaceAll("_", " ") + "."
-      }
-      if (/cancel/.test(s)) {
-        const o = await call("track_order")
+      if (/\b(track|status|where is|where’s|kahan|cancel|recent orders|order history)\b/.test(s)) {
+        const refs =
+          s.match(
+            /\b(?:[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}|[a-f\d]{6,12})\b/g,
+          ) ?? []
+        if (refs.length > 1 || (!refs.length && /#|ending|reference|\bid\b|\d/.test(s)))
+          return "Which single order should I check? Use its six-character reference or full order ID."
+        const o = await call("track_order", refs.length ? { order_id: refs[0] } : {})
+        if (!/\bcancel\b/.test(s)) {
+          if (o.recent_orders && /\b(orders|history)\b/.test(s))
+            return o.recent_orders
+              .map(
+                (r) =>
+                  "#" +
+                  r.reference +
+                  " · " +
+                  r.restaurant_name +
+                  " · ₹" +
+                  r.total +
+                  " · " +
+                  r.status.toLowerCase().replaceAll("_", " "),
+              )
+              .join("\n")
+          return (
+            "#" +
+            o.reference +
+            " · " +
+            lines(o.cart) +
+            " · " +
+            o.status.toLowerCase().replaceAll("_", " ") +
+            "."
+          )
+        }
+        if (!refs.length && /\b(previous|first|second|earlier|older|all|both|orders)\b/.test(s))
+          return "Which order should I cancel? Use the reference in My orders."
         if (!["PLACED", "ACCEPTED"].includes(o.status))
           return "This order can no longer be cancelled."
         await remember({ cancel: o.order_id })
-        return "Cancel " + lines(o.cart) + " for ₹" + o.cart.total + "?"
+        return "Cancel #" + o.reference + " · " + lines(o.cart) + " for ₹" + o.cart.total + "?"
       }
       if (/review|preview|checkout|check out|place (?:my |the )?order|show (?:my )?cart/.test(s))
         return review(context?.filters)

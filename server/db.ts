@@ -142,7 +142,17 @@ export const stages = [
 export function status(created: number, now: number, step = 15000) {
   return stages[Math.max(0, Math.min(4, Math.floor((now - created) / step)))]
 }
-export async function orders(q: Query, id: string, orderId?: string): Promise<Order[]> {
+export async function orders(q: Query, id: string, orderId?: string, limit = 30): Promise<Order[]> {
+  // Exact IDs and suffixes are resolved only inside the authenticated owner's history.
+  // Two hits are enough to reject an ambiguous reference, including older orders.
+  const suffix = orderId !== undefined && /^[a-f\d]{6,12}$/i.test(orderId)
+  const filter = !orderId
+    ? ""
+    : suffix
+      ? " AND right(id::text,length($3::text))=lower($3)"
+      : " AND id=$3::uuid"
+  const params: unknown[] = [id, suffix ? 2 : limit]
+  if (orderId) params.push(orderId)
   const rows = await q<{
     id: string
     cart: Cart
@@ -150,14 +160,23 @@ export async function orders(q: Query, id: string, orderId?: string): Promise<Or
     created_at: Date
     cancelled: boolean
   }>(
-    "SELECT * FROM orders WHERE owner=$1 AND ($2::uuid IS NULL OR id=$2) ORDER BY created_at DESC LIMIT 30",
-    [id, orderId ?? null],
+    "SELECT id,cart,address,created_at,cancelled FROM orders WHERE owner=$1" +
+      filter +
+      " ORDER BY created_at DESC,id DESC LIMIT $2",
+    params,
   )
+  if (suffix && rows.length > 1)
+    throw new Rule(
+      "Multiple orders match this reference. A longer suffix or full order ID is required.",
+      409,
+    )
+  const now = Date.now()
   return rows.map((r) => ({
     order_id: r.id,
+    reference: r.id.slice(-6),
     cart: r.cart,
     address: r.address,
     created_at: r.created_at.toISOString(),
-    status: r.cancelled ? "CANCELLED" : status(+r.created_at, Date.now()),
+    status: r.cancelled ? "CANCELLED" : status(+r.created_at, now),
   }))
 }
