@@ -1,0 +1,93 @@
+{
+  "summary": {
+    "cases": 5,
+    "recovered": 5,
+    "avgCalls": 12,
+    "avgMs": 319.2,
+    "modelUSD": 0
+  },
+  "results": [
+    {
+      "id": 5,
+      "city": "Pune",
+      "exactMenuRows": 0,
+      "originalCap": 400,
+      "minimumAnyDish": 920,
+      "reply": "I couldn’t find paneer biryani in Pune with your preferences. Even with a different dish, the minimum total for 10 portions is ₹920, above your ₹400 budget limit. Orders above ₹2,000 require two confirmations. How many portions should I check instead?",
+      "revision": "two portions",
+      "selection": "Chilli Paneer (Combo)",
+      "quantity": 2,
+      "total": 368,
+      "calls": 15,
+      "ms": 592,
+      "recovered": true
+    },
+    {
+      "id": 15,
+      "city": "Delhi",
+      "exactMenuRows": 0,
+      "originalCap": 500,
+      "minimumAnyDish": 184,
+      "reply": "I couldn’t find chicken biryani in Delhi with your preferences. Would you like one of these alternatives for 2 portions?",
+      "revision": null,
+      "selection": "Chicken Kathi Roll",
+      "quantity": 2,
+      "total": 342,
+      "calls": 10,
+      "ms": 212,
+      "recovered": true
+    },
+    {
+      "id": 20,
+      "city": "Mumbai",
+      "exactMenuRows": 0,
+      "originalCap": 149,
+      "minimumAnyDish": 114,
+      "reply": "I couldn’t find desserts in Mumbai with your preferences. Would you like one of these non-dessert alternatives?",
+      "revision": null,
+      "selection": "Pani Puri",
+      "quantity": 1,
+      "total": 136,
+      "calls": 10,
+      "ms": 194,
+      "recovered": true
+    },
+    {
+      "id": 29,
+      "city": "Pune",
+      "exactMenuRows": 0,
+      "originalCap": 500,
+      "minimumAnyDish": 184,
+      "reply": "I couldn’t find chicken biryani in Pune with your preferences. Would you like one of these alternatives for 2 portions?",
+      "revision": null,
+      "selection": "Chicken Kathi Roll",
+      "quantity": 2,
+      "total": 272,
+      "calls": 10,
+      "ms": 237,
+      "recovered": true
+    },
+    {
+      "id": 34,
+      "city": "Hyderabad",
+      "exactMenuRows": 0,
+      "originalCap": 149,
+      "minimumAnyDish": 184,
+      "reply": "I couldn’t find desserts in Hyderabad with your preferences. Even with a different dish, the minimum total for 1 portion is ₹184, above your ₹149 budget limit. What new price limit would you like to try?",
+      "revision": "under 250",
+      "selection": "Lemon Rice (Large)",
+      "quantity": 1,
+      "total": 231,
+      "calls": 15,
+      "ms": 361,
+      "recovered": true
+    }
+  ],
+  "control": {
+    "city": "Mumbai",
+    "budget": 5000,
+    "total": 2770,
+    "ordersAfterFirstYes": 0,
+    "ordersAfterSecondYes": 1
+  }
+}

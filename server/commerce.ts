@@ -151,6 +151,7 @@ export type State = {
     filters?: Filters
     options?: string[]
     quantity?: number
+    unresolved?: "quantity" | "price" | "budget"
     cancel?: string
     version: number
   }

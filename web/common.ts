@@ -1,7 +1,11 @@
 import type { Cart, Order, Output } from "../server/commerce"
 import type { Profile } from "../server/catalog"
 export type Snapshot = { profile: Profile; cart: Cart; orders: Order[]; email: string | null }
-export type Choice = Output<"get_menu">["dishes"][number] & { venue: string }
+export type Choice = Output<"get_menu">["dishes"][number] & {
+  venue: string
+  quantity: number
+  line_total: number
+}
 export type Message = {
   model?: { mode: string; ms?: number }
   text: string

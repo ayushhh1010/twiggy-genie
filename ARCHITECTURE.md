@@ -54,6 +54,14 @@ With Groq enabled, Genie sends the current request and cart item names and quant
 * “My usual” starts with the first item from the most recent non-cancelled order and checks it again. Suggestions use the time in India. Voice recognition fills the composer for manual review. Speech services depend on the browser and may process audio remotely.
 * The official SDK connects Genie to the same registry via a linked transport. External clients use stateless Streamable HTTP. Each call has server-side input and output validation. The UI receives call names, redacted arguments, duration, result summaries, options, previews and text deltas.
 
+## Unavailable dishes and budget corrections
+
+When a constrained search returns no candidates, Genie checks the price floor through the same authenticated catalogue tools. Removing the price filter for this calculation leaves diet, allergens, location, open status, spice, rating and ETA in place. Above-limit dishes from that diagnostic call never become choice buttons. Genie uses the remaining cart budget and requested number of servings to calculate what can be offered.
+
+If a different dish fits, Genie labels it as an alternative and shows the quantity, line total and declared allergens. A plain yes cannot pick an option. If the price floor also rules out substitutes, Genie asks for a revised quantity or price limit. Revising a single constraint preserves the other filters. The saved profile budget remains a hard limit. A specific selection triggers the usual transactional cart checks against current prices. Only a subsequent checkout preview arms confirmation. The versioned conversation state prevents selection from an obsolete cart.
+
+The recovery evaluation checks the raw files separately, including closed venues, and fails if the data changes enough to make an originally unavailable dish possible. It validates each proposed option against the source, the initial refusal to act on a bare yes, the later selection, preview and confirmed order. The original evaluation still scores the original request independently.
+
 ## Data and simulator assumptions
 
 PostgreSQL holds one row per restaurant and dish. An advisory lock protects schema setup and the versioned first seed. The checked-in dataset still provides known vocabulary and reference coordinates. Search and menus read the database. Cart and checkout transactions hold shared locks on live item and restaurant rows and recalculate price and eligibility. The trusted schema excludes restaurant descriptions entirely. The dataset includes 430 zero-spice items despite documenting a minimum of one. Preserve 0–5. Treat is_open as authoritative and open_hours as display metadata. Veg permits only veg rows. Jain also requires jain_friendly. Eggetarian accepts veg and egg. Nonveg permits all three. Declared allergens are always excluded. The dataset cannot establish kitchen cross-contact safety.

@@ -14,6 +14,7 @@
     "eval": "tsx scripts/eval.ts",
     "eval:groq": "tsx scripts/eval.ts --groq",
     "eval:dialogues": "tsx scripts/dialogues.ts",
+    "eval:recovery": "tsx scripts/recovery.ts",
     "check": "tsc --noEmit"
   },
   "dependencies": {

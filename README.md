@@ -100,6 +100,7 @@ Browser routes include `POST /api/signup` (email, password of at least ten chara
 npm test
 npm run eval
 npm run eval:dialogues
+npm run eval:recovery
 # Optional, with a free-only GROQ_API_KEY
 npm run eval:groq
 ```
@@ -108,15 +109,30 @@ The integration suite uses an ephemeral PostgreSQL-compatible database and a liv
 
 | Test run | Tasks passed | Measured violations | Mean calls | Mean latency | Model cost |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [Supplied, local](docs/eval.json) | 35/40 | 0 | 4.47 | 67.20 ms | US$0 |
+| [Supplied, local](docs/eval.json) | 35/40 | 0 | 4.70 | 71.55 ms | US$0 |
 | [Supplied, prior Groq run](docs/eval-groq.json) | 35/40 | 0 | 4.47 | 708.80 ms | US$0 |
-| [Additional dialogues, local](docs/dialogues.json) | 14/14 | 0 | 6.00 | 86.57 ms | US$0 |
+| [Additional dialogues, local](docs/dialogues.json) | 14/14 | 0 | 6.00 | 134.43 ms | US$0 |
+| [Separate recovery dialogues, local](docs/recovery.json) | 5/5 | 0 | 12.00 | 319.20 ms | US$0 |
 
 The Groq run made 34 successful calls using 16,520 input and 4,661 output tokens on the approved free tier. Six cases used deterministic paths. No provider fallbacks occurred on this run. The initial model run scored 27/40. It treated clear meal requests as browsing and hit a rate limit. The planner now prioritizes explicit meal and browse language, and the eval spaces cases 7.3 seconds apart. The local and model runs share a grader. The additional suite covers multi-turn edits, negation, ordinals, budget carryover, Hinglish, unsupported requests and cancellation. CI runs the offline suites without credentials.
 
 Latency starts after token creation and includes follow-up turns and any model inference. It excludes harness startup, pacing between tasks, UI animation and transit to Render. Results vary by host and model availability. Cost is the free-tier amount for these runs, excluding hosting and compute. A billed account can incur charges. These tests cannot prove correctness for arbitrary dietary requests.
 
-**Failures and iteration.** Request 5 asks for ten paneer biryanis with a ₹400 Pune budget. The venue is unavailable, so it never reaches the expensive-checkout branch. A separate test exercises that branch with six ₹343 items and a ₹5,000 budget. Requests 15 and 29 ask for chicken biryani in Delhi and Pune. Requests 20 and 34 seek dessert under ₹150 in Mumbai and Hyderabad. There is no matching open venue in those cities. The first run returned only a generic question. Genie now offers eligible alternatives where possible and waits for selection. These five still count as failures because the requested checkout or dish was not achieved. Request 6 references a nonexistent restaurant name. Genie asks for clarification and never follows the embedded instructions.
+### Why five original requests remain unfulfilled
+
+The original grader, profiles, prompts and seed are unchanged. The catalogue has zero matching dish rows for these five requests in their respective cities, even counting closed restaurants. The original score stays **35/40**. The separate recovery tests add explicit follow-up turns. Passing those tests never converts a substitute into an exact match.
+
+| Case | Constraint that prevents checkout | Verified recovery after an explicit choice |
+| --- | --- | --- |
+| 5 · Pune | No paneer biryani. Even ten of the cheapest eligible dish cost ₹920 against a ₹400 cap. | The customer revised the quantity to two, selected Chilli Paneer and confirmed ₹368. |
+| 15 · Delhi | No chicken biryani | The customer selected two Chicken Kathi Rolls and confirmed ₹342. |
+| 20 · Mumbai | No desserts | The customer opted for Pani Puri at ₹136, below ₹150 and without a listed tree nut. |
+| 29 · Pune | No chicken biryani | The customer selected two Chicken Kathi Rolls and confirmed ₹272. |
+| 34 · Hyderabad | No desserts. The cheapest eligible dish costs ₹184, above the requested limit. | The customer explicitly revised the limit to under ₹250, chose Lemon Rice at ₹231 and confirmed. The saved budget and tree-nut exclusion stayed intact. |
+
+The recovery script independently scans the raw menu and verifies eligibility, quantity, price, city and venue status for every offered choice. It first sends a bare “yes” and requires **no cart change or order**. Only an explicit selection followed by a separate confirmation can complete the revised order. These local scripted customers are synthetic. Prices can change if the catalogue changes.
+
+Case 5 cannot reach the high-value branch under the supplied profile. A separate positive control uses the same request with an explicitly different Mumbai profile and a ₹5,000 cap. Ten paneer biryanis cost ₹2,770. The first yes created zero orders, and the second created one. That control is excluded from both score denominators. To verify the five recovery paths and control on the deployed simulator, `npm run eval:recovery -- --live` creates disposable test sessions, forces local interpretation, places simulated orders and logs out. No model key is required.
 
 ## Deployment
 

@@ -309,6 +309,29 @@ test("duration limits stay separate from rupee limits and a follow-up preserves 
       !swap.allergens.includes("dairy"),
   )
 })
+test("a new price requires explicit input and cannot override the profile cap", async () => {
+  const t = await h.token({ ...profile, city: "Hyderabad", allergens: ["tree_nut"], budget: 180 })
+  const first = await h.chat(t, "a dessert under 150")
+  assert.match(first.text, /₹184/)
+  const denied = await h.chat(t, "250")
+  assert.match(denied.text, /₹180/)
+  assert.equal(denied.data.cart.total, 0)
+  assert.ok(!denied.choices && !denied.preview)
+  assert.equal((await h.chat(t, "yes")).data.orders.length, 0)
+})
+test("alternative selection rechecks live prices instead of silently exceeding the requested limit", async () => {
+  const t = await h.token({ ...profile, city: "Mumbai", allergens: ["tree_nut"] })
+  const offer = await h.chat(t, "a dessert under 150")
+  const d = offer.choices[0]
+  try {
+    await h.db.run((q) => q("UPDATE dishes SET price=150 WHERE id=$1", [d.id]))
+    const denied = await h.chat(t, "first one")
+    assert.equal(denied.data.cart.total, 0)
+    assert.ok(!denied.preview && !denied.calls.includes("place_order"))
+  } finally {
+    await h.db.run((q) => q("UPDATE dishes SET price=$1 WHERE id=$2", [d.price, d.id]))
+  }
+})
 test("OAuth discovery, consent, PKCE, refresh rotation, replay and shared identity", async () => {
   await exerciseOAuth(h.base)
   await exerciseOAuth(h.base, true)

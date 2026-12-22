@@ -7,6 +7,19 @@ export async function harness() {
   const app = createApp(db).listen(0, "127.0.0.1")
   await once(app, "listening")
   const base = "http://127.0.0.1:" + (app.address() as AddressInfo).port
+  return {
+    db,
+    base,
+    ...testClient(base),
+    close: async () => {
+      app.close()
+      app.closeAllConnections()
+      await db.close()
+    },
+  }
+}
+
+export function testClient(base: string, localOnly = false) {
   async function request(
     path: string,
     token?: string,
@@ -20,7 +33,7 @@ export async function harness() {
         ...(token ? { authorization: "Bearer " + token } : {}),
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(localOnly ? 90000 : 20000),
     })
     if (!r.ok) throw Error(r.status + " " + (await r.text()))
     return r
@@ -29,7 +42,7 @@ export async function harness() {
     return (await (await request("/api/eval/token", undefined, profile)).json()).token as string
   }
   async function chat(t: string, message: string) {
-    const res = await (await request("/api/chat", t, { message })).text()
+    const res = await (await request("/api/chat", t, { message, localOnly })).text()
     const events = res
       .trim()
       .split("\n\n")
@@ -38,7 +51,7 @@ export async function harness() {
         return { event: event.slice(7), value: JSON.parse(data.slice(6)) }
       })
     const done = events.find((e) => e.event === "done")
-    if (!done) throw Error(res.slice(-200))
+    if (!done) throw Error("The server did not complete the chat turn")
     return {
       data: done.value,
       model: events.find((e) => e.event === "model")?.value,
@@ -52,15 +65,8 @@ export async function harness() {
     }
   }
   return {
-    db,
-    base,
     token,
     chat,
     request,
-    close: async () => {
-      app.close()
-      app.closeAllConnections()
-      await db.close()
-    },
   }
 }

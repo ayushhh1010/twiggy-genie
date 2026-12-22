@@ -407,12 +407,18 @@ function App() {
                           onClick={() => send(["First", "Second", "Third"][j] + " one")}
                         >
                           <span>
-                            <b>{d.name}</b>
+                            <b>
+                              {d.quantity > 1 ? d.quantity + " × " : ""}
+                              {d.name}
+                            </b>
                             <small>
                               {d.venue} · {d.eta_minutes} min · ★ {d.rating}
+                              {d.allergens.length > 0 &&
+                                " · Contains " +
+                                  d.allergens.map((a) => a.replaceAll("_", " ")).join(", ")}
                             </small>
                           </span>
-                          <b>{money(d.price)}</b>
+                          <b>{money(d.line_total)}</b>
                         </button>
                       ))}
                       {!sending &&

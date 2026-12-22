@@ -52,6 +52,10 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
           text.trim(),
         )
       if (yes) {
+        if (context?.options?.length)
+          return "Which option would you like? Select a dish to see its preview."
+        if (context?.unresolved)
+          return "What dish, portion count or price limit would you like to try?"
         if (context?.cancel) {
           await remember()
           await call("cancel_order", { order_id: context.cancel })
@@ -140,20 +144,36 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
       if (/review|preview|checkout|check out|place (?:my |the )?order|show (?:my )?cart/.test(s))
         return review(context?.filters)
       const option = s.match(/\b(first|second|third|[123])(?: one)?[. !]*$/)
+      if (context?.unresolved === "price" && /^\d{1,6}$/.test(s)) f.max_price = Number(s)
+      const revisedQuantity =
+        context?.unresolved &&
+        f.max_price == null &&
+        s.match(
+          /^(?:(?:try|just|make it|show me)\s+)?(\d+|one|two|three|four|five|six|seven|eight|nine|ten)(?:\s+(?:servings?|portions?|instead|please))?[.! ]*$/,
+        )
+      const retryQty = revisedQuantity ? parse("order " + revisedQuantity[1]).quantity : undefined
+      const revisedPrice =
+        context?.unresolved &&
+        /^(?:try |up to |under |max |budget |within )?₹?\s*\d+\s*(?:₹|please)?[.! ]*$/.test(s) &&
+        f.max_price != null
+      const refine = retryQty !== undefined || revisedPrice
+      const explicitPrice = f.max_price
+      const explicitEta = f.max_eta_minutes
       const fixed =
         /\b(remove|delete|take out|usual|reorder|last order|same again|phir se|double it|one more|do kar do|make (?:it|that) (?:a pair|two|three|\d+))\b/.test(
           s,
         )
       const plan =
-        localOnly || fixed || (option && context?.options)
+        localOnly || fixed || refine || (option && context?.options)
           ? undefined
           : await interpret(text, current, emit)
       if (plan?.action === "unsupported")
         return "I can’t verify that request. Which other dish would you like?"
       if (plan) enrich(f, plan)
       const swap =
-        /swap|replace|instead|less spicy|milder|less heat|kam mirch/.test(s) ||
-        plan?.action === "swap"
+        !refine &&
+        (/swap|replace|instead|less spicy|milder|less heat|kam mirch/.test(s) ||
+          plan?.action === "swap")
       const target =
         current.items.length === 1
           ? current.items[0]
@@ -166,6 +186,14 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
                   .some((w) => w.length > 4 && s.includes(w)),
             )
       const prior = context?.filters
+      if (context?.unresolved || context?.options) {
+        // A new choice does not silently relax the remaining constraints.
+        if (prior?.max_price != null && explicitPrice == null)
+          f.max_price = Math.min(prior.max_price, f.max_price ?? Infinity)
+        if (prior?.max_eta_minutes != null && explicitEta == null)
+          f.max_eta_minutes = Math.min(prior.max_eta_minutes, f.max_eta_minutes ?? Infinity)
+        if (refine) Object.assign(f, { ...prior, ...f })
+      }
       // Never discard dietary exclusions on a follow-up edit.
       if (prior?.exclude_allergens)
         f.exclude_allergens = [
@@ -222,6 +250,7 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
       if (/\b(remove|delete|take out)\b/.test(s))
         return target ? edit(target.id, 0, "set", prior) : "Which item should I remove?"
       if (
+        !refine &&
         !swap &&
         (/make (it|that)|double it|one more|do kar do|change quantity/.test(s) ||
           plan?.action === "quantity")
@@ -251,9 +280,11 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
       if (context?.options && option) {
         const pick =
           context.options[({ first: 1, second: 2, third: 3 }[option[1]] ?? Number(option[1])) - 1]
-        if (pick) return edit(pick, quantity ?? context.quantity ?? 1, "add", { ...prior, ...f })
+        if (!pick) return "That option isn’t on the list. Which dish would you like?"
+        return edit(pick, quantity ?? context.quantity ?? 1, "add", { ...prior, ...f })
       }
       const hint =
+        !refine &&
         !plan &&
         !swap &&
         !f.query &&
@@ -266,11 +297,16 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
       if (hint) Object.assign(f, hint)
       if (
         (!mealRequest && plan?.action === "clarify") ||
-        (!specific && !swap && !light && !hint && !Object.keys(f).length && !plan?.sort)
+        (!refine && !specific && !swap && !light && !hint && !Object.keys(f).length && !plan?.sort)
       )
         return "What are you in the mood for — something spicy, light or sweet?"
       if (swap && !target) return "Which dish in your cart should I swap?"
-      const qty = quantity ?? (plan?.servings || (swap ? target?.quantity : 1)) ?? 1
+      const qty =
+        retryQty ??
+        quantity ??
+        (plan?.servings ||
+          (swap ? target?.quantity : context?.unresolved ? context.quantity : 1)) ??
+        1
       if (!Number.isInteger(qty) || qty < 1 || qty > 50)
         return "How many portions would you like, from 1 to 50?"
       const constraints: Filters = { ...f }
@@ -312,24 +348,63 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
         if (candidates.length >= 6) break
       }
       let alternative = false
+      let mismatch = ""
+      const category = constraints.cuisine?.toLowerCase()
       if (!candidates.length) {
         const example =
           constraints.query &&
           [...byId.values()].find((d) => d.name.toLowerCase().includes(constraints.query!))
         const why = example && conflict(example, profile)
         if (why) return "I can’t add that. " + why + ". Would you like an alternative?"
-        if (qty > 1) {
-          const other = await call("search_restaurants", constraints)
-          const estimated = Math.min(
-            ...other.restaurants.filter((r) => !locked || r.id === locked).map((r) => r.min_price),
+        const location = locked ? "at that restaurant" : "in " + profile.city
+        const requested =
+          [
+            constraints.query,
+            category && !constraints.query?.includes(category) ? category : undefined,
+          ]
+            .filter(Boolean)
+            .join(" ") || "that meal"
+        // Diagnose the price floor without using over-budget rows as recommendations.
+        // Keep dietary, service-area, venue, time, rating and spice restrictions.
+        async function floor(criteria: Filters) {
+          const result = await call("search_restaurants", { ...criteria, max_price: undefined })
+          return Math.min(
+            ...result.restaurants.filter((r) => !locked || r.id === locked).map((r) => r.min_price),
           )
-          if (Number.isFinite(estimated) && estimated * qty > budget)
-            return (
-              "That would cost at least ₹" +
-              estimated * qty +
-              ", over budget. Would you like fewer portions?"
-            )
         }
+        async function budgetBlock(min: number, anyDish = false) {
+          const total = spent + min * qty
+          const cap = spent + budget
+          const note =
+            qty > 1 || total > 2000 ? " Orders above ₹2,000 require two confirmations." : ""
+          const unresolved =
+            qty > 1 && min <= budget ? "quantity" : cap < profile.budget ? "price" : "budget"
+          await remember({ filters: constraints, quantity: qty, unresolved })
+          const question = {
+            quantity: "How many portions should I check instead?",
+            price: "What new price limit would you like to try?",
+            budget: "Would you like to review your budget in Preferences?",
+          }[unresolved]
+          return (
+            (anyDish ? mismatch + " Even with a different dish, the" : "The") +
+            " minimum total for " +
+            qty +
+            (qty === 1 ? " portion" : " portions") +
+            " is ₹" +
+            total +
+            ", above your ₹" +
+            cap +
+            " budget limit." +
+            note +
+            " " +
+            question
+          )
+        }
+        const exactFloor = await floor(constraints)
+        if (Number.isFinite(exactFloor) && exactFloor * qty > budget) {
+          return budgetBlock(exactFloor)
+        }
+        mismatch = "I couldn’t find " + requested + " " + location + " with your preferences."
         if (!swap && (constraints.cuisine || constraints.query)) {
           const related = constraints.query?.includes("chicken")
             ? "chicken"
@@ -341,21 +416,20 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
             cuisine: undefined,
             query: related,
           })
-          for (const v of other.restaurants.filter((r) => !locked || r.id === locked).slice(0, 3)) {
+          for (const v of other.restaurants.filter((r) => !locked || r.id === locked)) {
             const d = v.best_match
             if (related && !d.name.toLowerCase().includes(related)) continue
             candidates.push({ ...d, venue: v.name })
           }
           alternative = !!candidates.length
+          if (!alternative) {
+            const min = await floor({ ...constraints, cuisine: undefined, query: undefined })
+            if (Number.isFinite(min) && min * qty > budget) {
+              return budgetBlock(min, true)
+            }
+          }
         }
-        if (!alternative)
-          return (
-            "I couldn’t find a matching option " +
-            (locked ? "at that restaurant" : "in " + profile.city) +
-            " within your preferences and budget." +
-            (qty >= 10 ? " I’ll need an extra confirmation above ₹2,000." : "") +
-            " Would you like a different dish?"
-          )
+        if (!alternative) return mismatch + " Would you like a different dish?"
       }
       const score = (d: (typeof candidates)[number]) =>
         d.rating -
@@ -365,6 +439,7 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
       candidates.sort((a, b) => score(b) - score(a))
       if (
         alternative ||
+        refine ||
         hint ||
         (!mealRequest && plan?.action === "browse") ||
         (/\b(show|find|suggest|suggestions|recommendations|options|list|menu|recommend|browse|what|which|search|any|ideas|looking|available|compare|choices|dikhao|batao)\b/.test(
@@ -375,13 +450,27 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
         const choices = candidates
           .filter((x, i) => candidates.findIndex((y) => y.name === x.name) === i)
           .slice(0, 3)
-        await remember({ options: choices.map((d) => d.id), filters: constraints, quantity: qty })
-        emit("choices", choices)
+        const selectionFilters = alternative
+          ? { ...constraints, query: undefined, cuisine: undefined }
+          : constraints
+        await remember({
+          options: choices.map((d) => d.id),
+          filters: selectionFilters,
+          quantity: qty,
+        })
+        emit(
+          "choices",
+          choices.map((d) => ({ ...d, quantity: qty, line_total: d.price * qty })),
+        )
         if (alternative)
           return (
-            "I couldn’t find an exact match in " +
-            profile.city +
-            ". Would you like one of these alternatives?"
+            mismatch +
+            " " +
+            "Would you like one of these " +
+            (category === "desserts" ? "non-dessert " : "") +
+            "alternatives" +
+            (qty > 1 ? " for " + qty + " portions" : "") +
+            "?"
           )
         return "Here’s what I found. Which one would you like?"
       }

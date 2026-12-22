@@ -19,5 +19,19 @@ jobs:
       - run: npm test
       - run: npm run eval
       - run: npm run eval:dialogues
-      - run: node -e "const s=require('./docs/eval.json').summary; if(s.passed<35||s.violations||s.cases!==40)process.exit(1)"
+      - run: npm run eval:recovery
+      - name: Reject new failures and any constraint violations
+        run: |
+          node --input-type=commonjs <<'JS'
+          const assert = require('node:assert/strict')
+          const {summary, results} = require('./docs/eval.json')
+          const recovery = require('./docs/recovery.json')
+          assert.equal(summary.cases, 40)
+          assert.equal(summary.violations, 0)
+          assert.ok(summary.passed >= 35)
+          const checked = new Set(recovery.results.filter(r => r.recovered && r.exactMenuRows === 0).map(r => r.id))
+          for (const result of results) {
+            assert.ok(result.pass || checked.has(result.id), 'Unexpected failure ' + result.id)
+          }
+          JS
       - run: npm audit --omit=dev --audit-level=high

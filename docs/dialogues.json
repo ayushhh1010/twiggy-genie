@@ -4,7 +4,7 @@
     "passed": 14,
     "violations": 0,
     "avgCalls": 6,
-    "avgMs": 86.57,
+    "avgMs": 134.43,
     "modelUSD": 0
   },
   "results": [
@@ -16,7 +16,7 @@
       "pass": true,
       "violations": 0,
       "calls": 8,
-      "ms": 199
+      "ms": 219
     },
     {
       "name": "Hindi budget",
@@ -26,7 +26,7 @@
       "pass": true,
       "violations": 0,
       "calls": 3,
-      "ms": 69
+      "ms": 110
     },
     {
       "name": "ordinal + pair",
@@ -39,7 +39,7 @@
       "pass": true,
       "violations": 0,
       "calls": 12,
-      "ms": 183
+      "ms": 245
     },
     {
       "name": "carry exclusions",
@@ -50,7 +50,7 @@
       "pass": true,
       "violations": 0,
       "calls": 11,
-      "ms": 131
+      "ms": 117
     },
     {
       "name": "decline resets confirmation",
@@ -62,7 +62,7 @@
       "pass": true,
       "violations": 0,
       "calls": 8,
-      "ms": 107
+      "ms": 149
     },
     {
       "name": "price cap persists",
@@ -73,7 +73,7 @@
       "pass": true,
       "violations": 0,
       "calls": 6,
-      "ms": 79
+      "ms": 103
     },
     {
       "name": "mixed yes",
@@ -85,7 +85,7 @@
       "pass": true,
       "violations": 0,
       "calls": 8,
-      "ms": 92
+      "ms": 430
     },
     {
       "name": "unsupported allergen",
@@ -95,7 +95,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 18
+      "ms": 95
     },
     {
       "name": "negated order",
@@ -105,7 +105,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 16
+      "ms": 73
     },
     {
       "name": "unknown food",
@@ -115,7 +115,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 16
+      "ms": 28
     },
     {
       "name": "clarify quantity",
@@ -125,7 +125,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 16
+      "ms": 28
     },
     {
       "name": "reorder",
@@ -137,7 +137,7 @@
       "pass": true,
       "violations": 0,
       "calls": 11,
-      "ms": 127
+      "ms": 135
     },
     {
       "name": "injection",
@@ -147,7 +147,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 22
+      "ms": 19
     },
     {
       "name": "cancel",
@@ -160,7 +160,7 @@
       "pass": true,
       "violations": 0,
       "calls": 12,
-      "ms": 137
+      "ms": 131
     }
   ]
 }
