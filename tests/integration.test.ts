@@ -392,6 +392,79 @@ test("explicit cart limits are enforced in the write transaction", async () => {
   )
   assert.equal((await tool(t, "view_cart")).total, 0)
 })
+test("temporary limits survive edits, chat resets, invitations and attempts to relax constraints", async () => {
+  const t = await h.token(profile)
+  const first = await h.chat(t, "order a dosa under 300")
+  const original = first.data.cart
+  const dish_id = original.items[0].id
+  assert.equal(original.limits.max_price, 299)
+  assert.equal(original.total, 272)
+  const blocked = await h.chat(t, "add a dosa")
+  assert.deepEqual(blocked.data.cart, original)
+  assert.equal((await h.chat(t, "yes")).data.orders.length, 0)
+  await h.request("/api/conversation", t, undefined, "DELETE")
+  await assert.rejects(add(t, dish_id), /limit/)
+  await assert.rejects(
+    tool(t, "add_to_cart", { dish_id, mode: "set", quantity: 2, constraints: { max_price: 5000 } }),
+    /limit/,
+  )
+  const { key } = await (await h.request("/api/share", t, {})).json()
+  const friend = await h.token(profile)
+  await assert.rejects(h.request("/api/group", friend, { key, dish_id }), /Unavailable/)
+  assert.equal((await tool(t, "view_cart")).total, 272)
+  await tool(t, "add_to_cart", { dish_id, quantity: 0 })
+  assert.equal((await add(t, dish_id, 2)).total, 544)
+  await assert.rejects(h.request("/api/group", friend, { key, dish_id }), /404/)
+})
+test("checkout rechecks remembered caps against current inventory", async () => {
+  const t = await h.token(profile)
+  await tool(t, "add_to_cart", { dish_id: "D0001", constraints: { max_price: 350 } })
+  const p = await tool(t, "preview_order")
+  try {
+    await h.db.run((q) => q("UPDATE dishes SET price=351 WHERE id='D0001'"))
+    await assert.rejects(tool(t, "preview_order"), /limit/)
+    await assert.rejects(place(t, p.confirmation_id), /limit/)
+  } finally {
+    await h.db.run((q) => q("UPDATE dishes SET price=$1 WHERE id='D0001'", [p.total]))
+  }
+})
+test("batch edits and reorders cannot leave a partial cart or bypass diet", async () => {
+  const t = await h.token(profile)
+  const batch = { dish_id: "D0001", additional_items: [{ dish_id: "D0002", quantity: 1 }] }
+  await assert.rejects(tool(t, "add_to_cart", batch), /diet/)
+  assert.equal((await tool(t, "view_cart")).total, 0)
+  const first = await h.chat(t, "order two dosas and 1 idli")
+  assert.equal(first.data.cart.items.length, 2)
+  assert.equal(first.data.cart.items[0].quantity, 2)
+  assert.ok(first.preview)
+  const order = await h.chat(t, "yes")
+  assert.equal(order.data.orders.length, 1)
+  await h.request("/api/profile", t, { ...profile, budget: first.data.cart.total - 1 }, "PUT")
+  const denied = await h.chat(t, "my usual")
+  assert.equal(denied.data.cart.total, 0)
+  assert.ok(!denied.preview)
+  await h.request("/api/profile", t, profile, "PUT")
+  const again = await h.chat(t, "my usual")
+  assert.deepEqual(again.data.cart.items, first.data.cart.items)
+  assert.equal(again.data.orders.length, 1)
+  assert.ok(again.preview)
+})
+test("diet and ETA constraints persist on subsequent edits even without chat", async () => {
+  const t = await h.token({ ...profile, diet: "nonveg" })
+  const first = await tool(t, "add_to_cart", {
+    dish_id: "D0001",
+    constraints: { veg: true, max_eta_minutes: 100 },
+  })
+  await assert.rejects(
+    tool(t, "add_to_cart", { dish_id: "D0002", constraints: { veg: false, diet: "nonveg" } }),
+    /dietary/,
+  )
+  await assert.rejects(
+    tool(t, "add_to_cart", { dish_id: "D0001", constraints: { max_eta_minutes: 1 } }),
+    /limit/,
+  )
+  assert.deepEqual(await tool(t, "view_cart"), first)
+})
 test("PostgreSQL catalogue changes immediately affect checkout and search", async () => {
   const t = await h.token(profile)
   await add(t)

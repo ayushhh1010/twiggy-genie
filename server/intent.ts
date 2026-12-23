@@ -28,6 +28,7 @@ export function parse(text: string) {
     .replace(/(\d),(\d{3})/g, "$1$2")
     .replace(/biryanis/g, "biryani")
     .replace(/dosas/g, "dosa")
+    .replace(/\bidlis\b/g, "idli")
     .replace(
       /\b(one|two|three|four|five|six|seven|eight|nine|ek|do|teen)\s+(?:hundred|sau)\b/g,
       (_, n) => String(100 * quantities[n]),
@@ -148,4 +149,23 @@ export function parse(text: string) {
       )
     ),
   }
+}
+
+// Split only when separate clauses actually name foods. "Spicy and under 300"
+// is a single request. Always parse the full utterance first for exclusions.
+export function dishesRequested(s: string) {
+  const tokens = s.split(/\s*(\b(?:and|or|aur|ya|plus)\b|[,+])\s*/)
+  if (tokens.length === 1) return
+  const parts: { query: string; quantity: number }[] = []
+  let choice = false
+  for (let i = 0; i < tokens.length; i += 2) {
+    const clause = tokens[i].trim()
+    if (!clause || /^(?:no|without|avoid|exclude|allergic to)\b/.test(clause)) continue
+    const { filters, quantity } = parse(clause)
+    const query = filters.query ?? (filters.cuisine === "desserts" ? "desserts" : undefined)
+    if (!query) continue
+    if (parts.length && /^(?:or|ya)$/.test(tokens[i - 1])) choice = true
+    parts.push({ query, quantity: quantity ?? 1 })
+  }
+  return parts.length > 1 ? { parts, choice } : undefined
 }

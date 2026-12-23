@@ -1,9 +1,10 @@
 import { account, orders, save, type DB } from "./db.ts"
 import { withClient, type Emit } from "./mcp.ts"
-import { type Cart, type State } from "./commerce.ts"
+import { combineLimits, type Cart, type State } from "./commerce.ts"
 import { byId, conflict, Rule, type Filters } from "./catalog.ts"
 import { retrieve } from "./retrieval.ts"
-import { parse } from "./intent.ts"
+import { parse, dishesRequested } from "./intent.ts"
+import { findBasket, type Selection } from "./basket.ts"
 import { interpret, enrich } from "./language.ts"
 import { cartInventory } from "./inventory.ts"
 
@@ -159,12 +160,14 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
       const refine = retryQty !== undefined || revisedPrice
       const explicitPrice = f.max_price
       const explicitEta = f.max_eta_minutes
+      const multiple = dishesRequested(s)
+      const increment = /\b(?:one|1) more\b|\banother (?:one|serving|portion)\b/.test(s)
       const fixed =
         /\b(remove|delete|take out|usual|reorder|last order|same again|phir se|double it|one more|do kar do|make (?:it|that) (?:a pair|two|three|\d+))\b/.test(
           s,
         )
       const plan =
-        localOnly || fixed || refine || (option && context?.options)
+        localOnly || fixed || increment || multiple || refine || (option && context?.options)
           ? undefined
           : await interpret(text, current, emit)
       if (plan?.action === "unsupported")
@@ -174,17 +177,12 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
         !refine &&
         (/swap|replace|instead|less spicy|milder|less heat|kam mirch/.test(s) ||
           plan?.action === "swap")
-      const target =
-        current.items.length === 1
-          ? current.items[0]
-          : current.items.find(
-              (d) =>
-                s.includes(d.name.toLowerCase().split(" (")[0]) ||
-                d.name
-                  .toLowerCase()
-                  .split(" ")
-                  .some((w) => w.length > 4 && s.includes(w)),
-            )
+      const subject = swap ? s.split(/\b(?:for|with|to)\b/)[0] : s
+      const named = parse(subject).filters.query
+      const matches = current.items.filter(
+        (d) => !named || d.id.toLowerCase() === named || d.name.toLowerCase().includes(named),
+      )
+      const target = matches.length === 1 ? matches[0] : undefined
       const prior = context?.filters
       if (context?.unresolved || context?.options) {
         // A new choice does not silently relax the remaining constraints.
@@ -194,14 +192,48 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
           f.max_eta_minutes = Math.min(prior.max_eta_minutes, f.max_eta_minutes ?? Infinity)
         if (refine) Object.assign(f, { ...prior, ...f })
       }
-      // Never discard dietary exclusions on a follow-up edit.
-      if (prior?.exclude_allergens)
-        f.exclude_allergens = [
-          ...new Set([...prior.exclude_allergens, ...(f.exclude_allergens ?? [])]),
-        ]
-      if (prior?.veg) f.veg = true
-      if (prior?.diet === "jain") f.diet = "jain"
-      else if (prior?.diet && !f.diet) f.diet = prior.diet
+      const carried = { ...prior }
+      if (explicitPrice != null) delete carried.max_price
+      if (explicitEta != null) delete carried.max_eta_minutes
+      Object.assign(f, combineLimits(current.limits, combineLimits(carried, f)))
+      async function addBasket(selection: Selection[], constraints: Filters) {
+        const [first, ...additional_items] = selection
+        const updated = await call("add_to_cart", {
+          ...first,
+          additional_items,
+          mode: "add",
+          version: current.version,
+          constraints,
+        })
+        return review(constraints, updated.version)
+      }
+      if (multiple) {
+        await remember({ filters: combineLimits({}, f), unresolved: "dish" })
+        const { parts, choice } = multiple
+        if (
+          choice ||
+          swap ||
+          /\b(remove|delete|take out|show|recommend|find|suggest|browse|compare|which|options)\b/.test(
+            s,
+          )
+        )
+          return (
+            "Which dish would you like first — " +
+            [...new Set(parts.map((p) => p.query))].join(" or ") +
+            "?"
+          )
+        if (
+          parts.length > 25 ||
+          parts.some((p) => !Number.isInteger(p.quantity) || p.quantity < 1 || p.quantity > 50)
+        )
+          return "Which dishes would you like, with 1 to 50 portions of each?"
+        const venue = restaurant?.id ?? current.restaurant_id ?? undefined
+        const available = Math.min(profile.budget, f.max_price ?? Infinity) - current.total
+        const selection = await findBasket(call, parts, f, available, venue)
+        if (!selection)
+          return "I couldn’t fit all those dishes at one restaurant within your limits. Which dish should I try first?"
+        return addBasket(selection, f)
+      }
       async function edit(
         dish_id: string,
         qty: number,
@@ -252,30 +284,34 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
       if (
         !refine &&
         !swap &&
-        (/make (it|that)|double it|one more|do kar do|change quantity/.test(s) ||
+        (increment ||
+          /make (it|that)|double it|do kar do|change quantity/.test(s) ||
           plan?.action === "quantity")
       ) {
         if (!target) return "Which dish should I change the quantity of?"
-        const n =
-          quantity ??
-          (/double/.test(s)
-            ? target.quantity * 2
-            : /do kar do|a pair/.test(s)
-              ? 2
-              : /one more/.test(s)
-                ? target.quantity + 1
-                : plan?.servings)
+        const n = increment
+          ? target.quantity + 1
+          : (quantity ??
+            (/double/.test(s)
+              ? target.quantity * 2
+              : /do kar do|a pair/.test(s)
+                ? 2
+                : plan?.servings))
+        if (n != null && (!Number.isInteger(n) || n < 1 || n > 50))
+          return "How many portions would you like, from 1 to 50?"
         return n ? edit(target.id, n, "set", { ...prior, ...f }) : "How many would you like?"
       }
       if (/usual|reorder|last order|same again|phir se/.test(s)) {
         const last = (await db.run((q) => orders(q, id))).find(
-          (o) => o.status !== "CANCELLED" && o.cart.restaurant_id && byId.has(o.cart.items[0].id),
+          (o) => o.status !== "CANCELLED" && o.cart.restaurant_id && o.cart.items.length,
         )
         if (!last) return "I don’t have a previous order for you yet. What do you like?"
-        const d = last.cart.items[0]
         if (current.items.length)
           return "Your cart has items already. Would you like to review them first?"
-        return edit(d.id, d.quantity, "add", f)
+        return addBasket(
+          last.cart.items.map((d) => ({ dish_id: d.id, quantity: d.quantity })),
+          f,
+        )
       }
       if (context?.options && option) {
         const pick =
@@ -382,7 +418,10 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
           await remember({ filters: constraints, quantity: qty, unresolved })
           const question = {
             quantity: "How many portions should I check instead?",
-            price: "What new price limit would you like to try?",
+            price:
+              current.limits?.max_price != null
+                ? "This cart keeps its limit until cleared. Would you like a cheaper dish?"
+                : "What new price limit would you like to try?",
             budget: "Would you like to review your budget in Preferences?",
           }[unresolved]
           return (

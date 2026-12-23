@@ -3,7 +3,7 @@
     "cases": 5,
     "recovered": 5,
     "avgCalls": 12,
-    "avgMs": 319.2,
+    "avgMs": 222.6,
     "modelUSD": 0
   },
   "results": [
@@ -19,7 +19,7 @@
       "quantity": 2,
       "total": 368,
       "calls": 15,
-      "ms": 592,
+      "ms": 433,
       "recovered": true
     },
     {
@@ -34,7 +34,7 @@
       "quantity": 2,
       "total": 342,
       "calls": 10,
-      "ms": 212,
+      "ms": 187,
       "recovered": true
     },
     {
@@ -49,7 +49,7 @@
       "quantity": 1,
       "total": 136,
       "calls": 10,
-      "ms": 194,
+      "ms": 136,
       "recovered": true
     },
     {
@@ -64,7 +64,7 @@
       "quantity": 2,
       "total": 272,
       "calls": 10,
-      "ms": 237,
+      "ms": 134,
       "recovered": true
     },
     {
@@ -79,7 +79,7 @@
       "quantity": 1,
       "total": 231,
       "calls": 15,
-      "ms": 361,
+      "ms": 223,
       "recovered": true
     }
   ],

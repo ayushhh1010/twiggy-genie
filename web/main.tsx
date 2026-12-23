@@ -235,6 +235,11 @@ function App() {
             <b>Total</b>
             <b>{money(cart.total)}</b>
           </div>
+          {cart.limits?.max_price != null && (
+            <small>
+              Cart limit {money(Math.min(cart.budget, cart.limits.max_price))} · Clear cart to reset
+            </small>
+          )}
           <small className="row">
             <Clock3 size={15} />
             {cart.eta_minutes} min · {p.address || p.city}

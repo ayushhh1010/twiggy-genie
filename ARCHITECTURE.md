@@ -34,6 +34,8 @@ The single `twiggy` scope grants the eight MCP tools. Codes last 90 seconds. Acc
 
 ## Why checkout lives in code
 
+Cart limits are stored alongside the versioned lines in PostgreSQL, independently of conversation state. Each successful edit can lower the price and ETA ceilings or tighten dietary restrictions. Explicit exclusions accumulate until the cart empties. Group additions, UI edits and external tools all use the same write transaction. Preview and placement independently validate the entire cart against current menu data and saved limits. Older pending previews with recoverable chat filters inherit them when loaded and may require a fresh preview.
+
 An assistant can hallucinate an ID, retry a timed-out request, or receive misleading instructions. The database is the authority over whether a cart is eligible for checkout.
 
 1. Every mutation must pass the same server-side city, open, diet, allergen, single-restaurant, quantity and budget checks. A rejected edit rolls back. A successful edit increments the version and clears outstanding approval.
@@ -51,7 +53,8 @@ With Groq enabled, Genie sends the current request and cart item names and quant
 
 * A definite, feasible food request can edit the cart and trigger a preview. “Make it two” uses the existing line. A swap replaces a line atomically, with a strictly lower spice threshold for “less spicy”.
 * A vague request, ambiguous line, uncertain match or unsupported constraint calls for one question. A user can select an offered option by ordinal. Alternatives are opt-in. The planner will not silently cross a city boundary.
-* “My usual” starts with the first item from the most recent non-cancelled order and checks it again. Suggestions use the time in India. Voice recognition fills the composer for manual review. Speech services depend on the browser and may process audio remotely.
+* “One more” increments the uniquely identified line. “Dosa or idli” asks for a choice. For “dosa and idli”, Genie checks eligible menus for a complete combination at one venue. A single versioned add commits the entire basket or rolls it back. If there is no match, Genie asks which dish to try first.
+* “My usual” restores all lines and quantities of the latest non-cancelled order into an empty cart, subject to current availability, prices, restrictions and fresh approval. Suggestions use the time in India. Voice recognition fills the composer for manual review. Speech services depend on the browser and may process audio remotely.
 * The official SDK connects Genie to the same registry via a linked transport. External clients use stateless Streamable HTTP. Each call has server-side input and output validation. The UI receives call names, redacted arguments, duration, result summaries, options, previews and text deltas.
 
 ## Unavailable dishes and budget corrections

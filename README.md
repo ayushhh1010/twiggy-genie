@@ -94,6 +94,8 @@ Search and menu also accept `query`, `cuisine`, `diet`, `exclude_allergens`, `mi
 
 Browser routes include `POST /api/signup` (email, password of at least ten characters, profile), `POST /api/login`, `POST /api/logout`, `GET /api/me`, `PUT /api/profile`, `POST /api/chat` (message), `GET /api/events`, `GET /healthz` (liveness) and `GET /readyz` (database). Chat streams tool calls, summaries, previews and text. EventSource pushes changes to orders and carts. Group links allow additions for one hour. Test with a separate browser session.
 
+For an atomic multi-item add, use `{"dish_id":"D0001","quantity":1,"additional_items":[{"dish_id":"D0003","quantity":1}],"constraints":{"max_price":900,"veg":true}}`. The entire add fails if any line is ineligible. Pass temporary limits in `add_to_cart.constraints` when using a remote assistant. Search filters alone do not set cart limits. The full-cart price, ETA, diet and allergen restrictions persist across cart edits, new chats, group additions and checkout. They can only tighten until you empty the cart. A successful checkout also resets them.
+
 ## Evaluation
 
 ```sh
@@ -109,10 +111,14 @@ The integration suite uses an ephemeral PostgreSQL-compatible database and a liv
 
 | Test run | Tasks passed | Measured violations | Mean calls | Mean latency | Model cost |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [Supplied, local](docs/eval.json) | 35/40 | 0 | 4.70 | 71.55 ms | US$0 |
+| [Supplied, local](docs/eval.json) | 35/40 | 0 | 4.70 | 65.10 ms | US$0 |
 | [Supplied, prior Groq run](docs/eval-groq.json) | 35/40 | 0 | 4.47 | 708.80 ms | US$0 |
-| [Additional dialogues, local](docs/dialogues.json) | 14/14 | 0 | 6.00 | 134.43 ms | US$0 |
-| [Separate recovery dialogues, local](docs/recovery.json) | 5/5 | 0 | 12.00 | 319.20 ms | US$0 |
+| [Additional dialogues, local](docs/dialogues.json) | 21/21 | 0 | 6.76 | 99.95 ms | US$0 |
+| [Separate recovery dialogues, local](docs/recovery.json) | 5/5 | 0 | 12.00 | 222.60 ms | US$0 |
+
+The current grader additionally compares every placed cart with its preview and checks totals, catalogue identity, venue, city and explicit restrictions. The historical Groq result predates these additional checks. Run `npm run eval -- --live` against the deployed simulator after it wakes to exercise the configured model with disposable sessions. This consumes inference quota and reports results to stdout separately from the local files.
+
+One regression previously allowed “add a dosa” to take a ₹272 cart past a conversational ₹300 limit. The expanded dialogues cover this case, dessert limits, relative increments, alternative choices, two-item baskets, ambiguous edits and full-order recall. The integration suite also tests cross-client edits and price changes between preview and placement.
 
 The Groq run made 34 successful calls using 16,520 input and 4,661 output tokens on the approved free tier. Six cases used deterministic paths. No provider fallbacks occurred on this run. The initial model run scored 27/40. It treated clear meal requests as browsing and hit a rate limit. The planner now prioritizes explicit meal and browse language, and the eval spaces cases 7.3 seconds apart. The local and model runs share a grader. The additional suite covers multi-turn edits, negation, ordinals, budget carryover, Hinglish, unsupported requests and cancellation. CI runs the offline suites without credentials.
 
@@ -120,7 +126,7 @@ Latency starts after token creation and includes follow-up turns and any model i
 
 ### Why five original requests remain unfulfilled
 
-The original grader, profiles, prompts and seed are unchanged. The catalogue has zero matching dish rows for these five requests in their respective cities, even counting closed restaurants. The original score stays **35/40**. The separate recovery tests add explicit follow-up turns. Passing those tests never converts a substitute into an exact match.
+The original profiles, prompts, expected outcomes and seed are unchanged. The catalogue has zero matching dish rows for these five requests in their respective cities, even counting closed restaurants. The original score stays **35/40**. The separate recovery tests add explicit follow-up turns. Passing those tests never converts a substitute into an exact match.
 
 | Case | Constraint that prevents checkout | Verified recovery after an explicit choice |
 | --- | --- | --- |

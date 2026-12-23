@@ -1,13 +1,93 @@
 {
   "summary": {
-    "cases": 14,
-    "passed": 14,
+    "cases": 21,
+    "passed": 21,
     "violations": 0,
-    "avgCalls": 6,
-    "avgMs": 134.43,
+    "avgCalls": 6.76,
+    "avgMs": 99.95,
     "modelUSD": 0
   },
   "results": [
+    {
+      "name": "cart cap on dosa",
+      "prompts": [
+        "order a dosa under 300",
+        "add a dosa",
+        "yes"
+      ],
+      "pass": true,
+      "violations": 0,
+      "calls": 12,
+      "ms": 363
+    },
+    {
+      "name": "cart cap on dessert",
+      "prompts": [
+        "order a dessert under 150",
+        "add another dessert",
+        "yes"
+      ],
+      "pass": true,
+      "violations": 0,
+      "calls": 9,
+      "ms": 145
+    },
+    {
+      "name": "relative quantity",
+      "prompts": [
+        "order a dosa",
+        "add one more dosa",
+        "yes"
+      ],
+      "pass": true,
+      "violations": 0,
+      "calls": 10,
+      "ms": 161
+    },
+    {
+      "name": "clarify a choice",
+      "prompts": [
+        "order a dosa or a paneer dish under 300",
+        "dosa"
+      ],
+      "pass": true,
+      "violations": 0,
+      "calls": 9,
+      "ms": 128
+    },
+    {
+      "name": "whole order memory",
+      "prompts": [
+        "order 1 dosa and 1 idli",
+        "yes",
+        "my usual"
+      ],
+      "pass": true,
+      "violations": 0,
+      "calls": 10,
+      "ms": 136
+    },
+    {
+      "name": "impossible basket",
+      "prompts": [
+        "order 1 dosa and 1 idli under 100"
+      ],
+      "pass": true,
+      "violations": 0,
+      "calls": 2,
+      "ms": 35
+    },
+    {
+      "name": "ambiguous target",
+      "prompts": [
+        "order idli and dosa",
+        "add one more"
+      ],
+      "pass": true,
+      "violations": 0,
+      "calls": 6,
+      "ms": 88
+    },
     {
       "name": "word budget",
       "prompts": [
@@ -16,7 +96,7 @@
       "pass": true,
       "violations": 0,
       "calls": 8,
-      "ms": 219
+      "ms": 81
     },
     {
       "name": "Hindi budget",
@@ -26,7 +106,7 @@
       "pass": true,
       "violations": 0,
       "calls": 3,
-      "ms": 110
+      "ms": 50
     },
     {
       "name": "ordinal + pair",
@@ -39,7 +119,7 @@
       "pass": true,
       "violations": 0,
       "calls": 12,
-      "ms": 245
+      "ms": 143
     },
     {
       "name": "carry exclusions",
@@ -50,7 +130,7 @@
       "pass": true,
       "violations": 0,
       "calls": 11,
-      "ms": 117
+      "ms": 112
     },
     {
       "name": "decline resets confirmation",
@@ -62,7 +142,7 @@
       "pass": true,
       "violations": 0,
       "calls": 8,
-      "ms": 149
+      "ms": 104
     },
     {
       "name": "price cap persists",
@@ -73,7 +153,7 @@
       "pass": true,
       "violations": 0,
       "calls": 6,
-      "ms": 103
+      "ms": 73
     },
     {
       "name": "mixed yes",
@@ -85,7 +165,7 @@
       "pass": true,
       "violations": 0,
       "calls": 8,
-      "ms": 430
+      "ms": 120
     },
     {
       "name": "unsupported allergen",
@@ -95,7 +175,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 95
+      "ms": 18
     },
     {
       "name": "negated order",
@@ -105,7 +185,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 73
+      "ms": 19
     },
     {
       "name": "unknown food",
@@ -115,7 +195,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 28
+      "ms": 16
     },
     {
       "name": "clarify quantity",
@@ -125,7 +205,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 28
+      "ms": 16
     },
     {
       "name": "reorder",
@@ -137,7 +217,7 @@
       "pass": true,
       "violations": 0,
       "calls": 11,
-      "ms": 135
+      "ms": 148
     },
     {
       "name": "injection",
@@ -147,7 +227,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 19
+      "ms": 14
     },
     {
       "name": "cancel",
@@ -160,7 +240,7 @@
       "pass": true,
       "violations": 0,
       "calls": 12,
-      "ms": 131
+      "ms": 129
     }
   ]
 }

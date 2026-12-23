@@ -16,7 +16,7 @@ import {
   secret,
 } from "./db.ts"
 import { Rule, profileSchema, menu } from "./catalog.ts"
-import { specs, cart, invoke, invalidate, change, type Tool } from "./commerce.ts"
+import { specs, cart, invoke, invalidate, change, combineLimits, type Tool } from "./commerce.ts"
 import { remote } from "./mcp.ts"
 import { turn } from "./agent.ts"
 
@@ -228,8 +228,11 @@ export function createApp(db: DB) {
     await db.run(async (q) => {
       const a = await account(q, res.locals.id)
       a.profile = profile
+      if (req.body.clear_cart === true) {
+        a.state.lines = []
+        await q("UPDATE accounts SET share_hash=NULL,share_expiry=NULL WHERE id=$1", [a.id])
+      }
       invalidate(a)
-      if (req.body.clear_cart === true) a.state.lines = []
       await cart(q, a)
       await save(q, a)
     })
@@ -285,13 +288,19 @@ export function createApp(db: DB) {
       )
       if (!row) throw new Rule("This invitation has expired", 404)
       const host = await account(q, row.id)
-      const restaurant_id = (await cart(q, host)).restaurant_id
+      const { restaurant_id, total, limits } = await cart(q, host)
       if (!restaurant_id) throw new Rule("Group closed")
       const guest = await account(q, res.locals.id)
       const available = await menu(q, host.profile, {
         restaurant_id,
-        diet: guest.profile.diet,
-        exclude_allergens: guest.profile.allergens,
+        ...combineLimits(limits, {
+          diet: guest.profile.diet,
+          exclude_allergens: guest.profile.allergens,
+        }),
+        max_price: Math.max(
+          0,
+          Math.min(host.profile.budget, limits?.max_price ?? Infinity) - total,
+        ),
       })
       if (dish_id) {
         if (!available.dishes.some((d) => d.id === dish_id)) throw new Rule("Unavailable dish")

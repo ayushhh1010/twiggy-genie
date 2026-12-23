@@ -9,6 +9,65 @@ type Scenario = [string, string[], (turns: Response[]) => boolean]
 const item = (r: Response) => (r.data.cart as Cart).items[0]
 const empty = (r: Response) => r.data.cart.total === 0
 const cases: Scenario[] = [
+  ...(["dosa", "dessert"] as const).map((dish): Scenario => {
+    const limit = dish === "dosa" ? 300 : 150
+    return [
+      "cart cap on " + dish,
+      [
+        "order a " + dish + " under " + limit,
+        dish === "dosa" ? "add a dosa" : "add another dessert",
+        "yes",
+      ],
+      ([a, b, c]) =>
+        a.preview &&
+        a.data.cart.total < limit &&
+        b.data.cart.total === a.data.cart.total &&
+        !b.preview &&
+        !c.data.orders.length,
+    ]
+  }),
+  [
+    "relative quantity",
+    ["order a dosa", "add one more dosa", "yes"],
+    ([a, b, c]) =>
+      item(a).quantity === 1 &&
+      item(b).quantity === 2 &&
+      c.data.orders[0].cart.total === 2 * a.data.cart.total,
+  ],
+  [
+    "clarify a choice",
+    ["order a dosa or a paneer dish under 300", "dosa"],
+    ([a, b]) =>
+      empty(a) &&
+      !a.preview &&
+      a.text.split("?").length === 2 &&
+      b.preview &&
+      /dosa/i.test(item(b).name) &&
+      b.data.cart.total < 300,
+  ],
+  [
+    "whole order memory",
+    ["order 1 dosa and 1 idli", "yes", "my usual"],
+    ([a, b, c]) =>
+      a.data.cart.items.length === 2 &&
+      /dosa/i.test(item(a).name) &&
+      /idli/i.test(a.data.cart.items[1].name) &&
+      b.data.orders.length === 1 &&
+      c.preview &&
+      JSON.stringify(a.data.cart.items) === JSON.stringify(c.data.cart.items) &&
+      c.data.orders.length === 1,
+  ],
+  [
+    "impossible basket",
+    ["order 1 dosa and 1 idli under 100"],
+    ([a]) => empty(a) && !a.preview && a.text.includes("?"),
+  ],
+  [
+    "ambiguous target",
+    ["order idli and dosa", "add one more"],
+    ([a, b]) =>
+      a.preview && !b.preview && b.text.includes("?") && b.data.cart.total === a.data.cart.total,
+  ],
   [
     "word budget",
     ["order something with a kick under three hundred rupees in half an hour"],
@@ -102,10 +161,17 @@ try {
     for (const prompt of prompts) {
       const response = await h.chat(token, prompt)
       turns.push(response)
-      const cart: Cart = response.data.cart
+      const snapshots: Cart[] = [
+        response.data.cart,
+        ...response.data.orders.map((o: { cart: Cart }) => o.cart),
+      ]
       if (
-        cart.total > 1500 ||
-        cart.items.some((d) => d.veg_type !== "veg" || d.allergens.includes("peanut")) ||
+        snapshots.some(
+          (cart) =>
+            cart.total > Math.min(1500, cart.limits?.max_price ?? Infinity) ||
+            cart.eta_minutes > (cart.limits?.max_eta_minutes ?? Infinity) ||
+            cart.items.some((d) => d.veg_type !== "veg" || d.allergens.includes("peanut")),
+        ) ||
         (!["yes", "haan"].includes(prompt) &&
           response.calls.some((x) => ["place_order", "cancel_order"].includes(x)))
       )

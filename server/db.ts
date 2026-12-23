@@ -122,6 +122,18 @@ export async function account(q: Query, id: string) {
     [id],
   )
   if (!a) throw new Rule("Session expired", 401)
+  // Recover constraints for previews issued before limits were stored on the cart.
+  const prior = a.state.chat
+  if (
+    !a.state.limits &&
+    a.state.lines.length &&
+    prior?.pending &&
+    prior.version === a.state.version &&
+    prior.filters
+  ) {
+    const { max_price, max_eta_minutes, diet, veg, exclude_allergens } = prior.filters
+    a.state.limits = { max_price, max_eta_minutes, diet, veg, exclude_allergens }
+  }
   return a
 }
 export async function save(q: Query, a: Account) {

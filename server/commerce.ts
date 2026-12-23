@@ -28,6 +28,26 @@ import {
 } from "./db.ts"
 
 const id = z.string().regex(/^D\d{4}$/)
+type Limits = Pick<Filters, "max_price" | "max_eta_minutes" | "exclude_allergens" | "veg" | "diet">
+// Limits can only tighten while this cart has items, including across clients.
+export function combineLimits(previous: Limits = {}, next: Limits = {}): Limits {
+  const limits: Limits = {}
+  for (const key of ["max_price", "max_eta_minutes"] as const) {
+    const cap = Math.min(previous[key] ?? Infinity, next[key] ?? Infinity)
+    if (Number.isFinite(cap)) limits[key] = cap
+  }
+  const excluded = new Set([
+    ...(previous.exclude_allergens ?? []),
+    ...(next.exclude_allergens ?? []),
+  ])
+  if (excluded.size) limits.exclude_allergens = [...excluded]
+  if (previous.veg || next.veg) limits.veg = true
+  const strictest = (["jain", "veg", "eggetarian"] as const).find(
+    (d) => previous.diet === d || next.diet === d,
+  )
+  if (strictest) limits.diet = strictest
+  return limits
+}
 const cartSchema = z.object({
   version: z.int(),
   restaurant_id: z.string().nullable(),
@@ -35,6 +55,15 @@ const cartSchema = z.object({
   items: z.array(timed.extend({ quantity: z.int() })),
   total: z.int(),
   budget: z.int(),
+  limits: filters
+    .pick({
+      max_price: true,
+      max_eta_minutes: true,
+      exclude_allergens: true,
+      veg: true,
+      diet: true,
+    })
+    .optional(),
   eta_minutes: z.int(),
   currency: z.literal("INR"),
 })
@@ -59,9 +88,16 @@ const edit = z
     mode: z.enum(["add", "set", "replace"]).default("add"),
     replace_dish_id: id.optional().describe("Old line for atomic replacement"),
     version: z.int().optional(),
+    additional_items: z
+      .array(z.strictObject({ dish_id: id, quantity: z.int().min(1).max(50) }))
+      .max(24)
+      .optional()
+      .describe("Optional extra lines for one atomic add from the same restaurant."),
     constraints: filters
       .optional()
-      .describe("Additional limits for this edit. max_price caps the full cart."),
+      .describe(
+        "Price (full cart), ETA, diet and exclusions persist until the cart empties. Spice applies to new dishes.",
+      ),
   })
   .strict()
 const previewSchema = cartSchema.extend({
@@ -144,6 +180,7 @@ export type Output<K extends Tool> = z.infer<(typeof specs)[K][1]>
 type Line = { id: string; quantity: number }
 export type State = {
   lines: Line[]
+  limits?: Limits
   version: number
   approval?: { digest: string; expires: number; snapshot: string; second: boolean }
   chat?: {
@@ -151,7 +188,7 @@ export type State = {
     filters?: Filters
     options?: string[]
     quantity?: number
-    unresolved?: "quantity" | "price" | "budget"
+    unresolved?: "quantity" | "price" | "budget" | "dish"
     cancel?: string
     version: number
   }
@@ -187,19 +224,47 @@ export async function cart(q: Query, a: Account): Promise<Cart> {
     items,
     total,
     budget: a.profile.budget,
+    limits: a.state.limits,
     eta_minutes: Math.max(0, ...items.map((i) => i.eta_minutes)),
     currency: "INR",
   }
 }
 export function invalidate(a: Account) {
   a.state.version++
+  if (!a.state.lines.length) delete a.state.limits
   delete a.state.approval
   delete a.state.chat
+}
+function enforceLimits(c: Cart, a: Account) {
+  const caps = c.limits
+  if (!caps) return
+  if (c.total > (caps.max_price ?? Infinity) || c.eta_minutes > (caps.max_eta_minutes ?? Infinity))
+    throw new Rule(
+      "This cart exceeds your requested price or delivery limit. Reduce the order or start a new cart.",
+    )
+  for (const line of c.items) {
+    if (
+      (caps.veg && line.veg_type !== "veg") ||
+      conflict(line, {
+        ...a.profile,
+        diet: caps.diet ?? a.profile.diet,
+        allergens: caps.exclude_allergens ?? [],
+      })
+    )
+      throw new Rule("Cart conflicts with your dietary request.")
+  }
 }
 export async function change(q: Query, a: Account, f: z.infer<typeof edit>) {
   if (f.version !== undefined && f.version !== a.state.version)
     throw new Rule("Cart changed. Refresh and retry.", 409)
-  const d = (await cartInventory(q, a.profile.city, [f.dish_id])).get(f.dish_id)?.dish
+  const extras = f.additional_items ?? []
+  if (extras.length && (f.mode !== "add" || !f.quantity))
+    throw new Rule("Multiple items require add mode and positive quantities.")
+  const inventory = await cartInventory(q, a.profile.city, [
+    f.dish_id,
+    ...extras.map((x) => x.dish_id),
+  ])
+  const d = inventory.get(f.dish_id)?.dish
   if (!d || (f.restaurant_id && d.restaurant_id !== f.restaurant_id))
     throw new Rule("Unknown dish", 404)
   const old = f.mode === "replace" ? f.replace_dish_id : d.id
@@ -210,29 +275,24 @@ export async function change(q: Query, a: Account, f: z.infer<typeof edit>) {
   const other = a.state.lines.find((l) => l.id === d.id)
   if (other) other.quantity += count
   else if (count) a.state.lines.push({ id: d.id, quantity: count })
+  for (const extra of extras) {
+    const line = a.state.lines.find((l) => l.id === extra.dish_id)
+    if (line) line.quantity += extra.quantity
+    else a.state.lines.push({ id: extra.dish_id, quantity: extra.quantity })
+  }
   if (a.state.lines.some((l) => l.quantity > 50)) throw new Rule("Maximum 50 of each dish")
+  if (count && f.constraints) a.state.limits = combineLimits(a.state.limits, f.constraints)
   invalidate(a)
+  if (!a.state.lines.length)
+    await q("UPDATE accounts SET share_hash=NULL,share_expiry=NULL WHERE id=$1", [a.id])
   const updated = await cart(q, a)
+  enforceLimits(updated, a)
   const caps = f.constraints
   if (count && caps) {
-    if (
-      updated.total > (caps.max_price ?? Infinity) ||
-      updated.eta_minutes > (caps.max_eta_minutes ?? Infinity)
-    )
-      throw new Rule("This cart exceeds your requested price or delivery limit.")
-    for (const line of updated.items) {
-      if (
-        (caps.veg && line.veg_type !== "veg") ||
-        conflict(line, {
-          ...a.profile,
-          diet: caps.diet ?? a.profile.diet,
-          allergens: caps.exclude_allergens ?? [],
-        })
-      )
-        throw new Rule("Cart conflicts with your dietary request.")
+    for (const { dish } of inventory.values()) {
+      if (dish.spice_level < (caps.min_spice ?? 0) || dish.spice_level > (caps.max_spice ?? 5))
+        throw new Rule("This dish no longer matches your spice preference.")
     }
-    if (d.spice_level < (caps.min_spice ?? 0) || d.spice_level > (caps.max_spice ?? 5))
-      throw new Rule("This dish no longer matches your spice preference.")
   }
   return updated
 }
@@ -241,6 +301,7 @@ function snapshot(c: Cart, address: string) {
 }
 async function preview(q: Query, a: Account, second = false) {
   const c = await cart(q, a)
+  enforceLimits(c, a)
   if (!c.items.length) throw new Rule("Cart is empty")
   const address = a.profile.address || a.profile.city
   const confirmation_id = secret(),
@@ -263,6 +324,7 @@ async function place(q: Query, a: Account, token: string) {
   const pin = a.state.approval
   const c = await cart(q, a),
     address = a.profile.address || a.profile.city
+  enforceLimits(c, a)
   if (
     !pin ||
     pin.expires <= Date.now() ||
