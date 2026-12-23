@@ -96,6 +96,12 @@ Browser routes include `POST /api/signup` (email, password of at least ten chara
 
 For an atomic multi-item add, use `{"dish_id":"D0001","quantity":1,"additional_items":[{"dish_id":"D0003","quantity":1}],"constraints":{"max_price":900,"veg":true}}`. The entire add fails if any line is ineligible. Pass temporary limits in `add_to_cart.constraints` when using a remote assistant. Search filters alone do not set cart limits. The full-cart price, ETA, diet and allergen restrictions persist across cart edits, new chats, group additions and checkout. They can only tighten until you empty the cart. A successful checkout also resets them.
 
+## Voice on mobile
+
+Tap the microphone and wait for the red dot and “Listening…” before speaking. The red square stops recording and the × discards it. Review the final text in the message box and tap Send. Speech alone cannot submit an order. “Read aloud” controls replies independently. The browser handles English (India) recognition and may send audio to its speech provider. Recognition availability and accuracy depend on the browser, network and microphone. Typed input remains available.
+
+Run `npm run build`, install the test browser with `npx playwright-core install chromium` if needed, then run `npm run test:voice`. The test runs Chromium at five screen sizes against a disposable local database with speech events simulated and model calls disabled. It checks capture, cancellation, blocked access, draft preservation, read-aloud and explicit confirmation. Physical microphone quality requires a device check.
+
 ## Evaluation
 
 ```sh

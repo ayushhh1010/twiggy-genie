@@ -7,6 +7,7 @@ import {
   ReceiptText,
   UserRound,
   Mic,
+  Square,
   ArrowUp,
   ArrowUpRight,
   ShieldCheck,
@@ -34,7 +35,8 @@ import "@fontsource-variable/dm-sans"
 import "@fontsource-variable/bricolage-grotesque"
 import "./style.css"
 import { Dialog, ProfileForm, AccountForm } from "./forms"
-import { api, chat, labels, meal, listen, type Snapshot, type Message } from "./common"
+import { api, chat, labels, meal, type Snapshot, type Message } from "./common"
+import { useVoice } from "./voice"
 import type { Output, Order } from "../server/commerce"
 
 const groupKey = new URLSearchParams(location.hash.slice(1)).get("join")
@@ -63,16 +65,23 @@ function App() {
   const [localOnly, setLocalOnly] = useState(() => localStorage.getItem("twiggy-local") === "true")
   const [messages, setMessages] = useState<Message[]>([])
   const [sending, busy] = useState(false)
-  const [listening, record] = useState(false)
-  const [voice, speak] = useState(false)
+  const voice = useVoice(setInput, notice)
   const [group, setGroup] = useState<Output<"get_menu">>()
   const [link, setLink] = useState("")
   const [access, setAccess] = useState("")
   const [copied, setCopied] = useState(false)
   const feed = useRef<HTMLDivElement>(null)
-  const field = useRef<HTMLInputElement>(null)
+  const field = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    const el = field.current
+    if (!el) return
+    el.style.height = "auto"
+    el.style.height = el.scrollHeight + "px"
+    if (voice.stage) el.scrollTop = el.scrollHeight
+  }, [input, voice.transcript, voice.stage])
   const fail = (e: Error) => notice(e.message)
   function show(name?: Panel) {
+    voice.reset()
     notice("")
     setAccess("")
     setPanel(name)
@@ -109,7 +118,7 @@ function App() {
   }, [messages])
   async function send(value: string) {
     const message = value.trim()
-    if (!message || sending) return
+    if (!message || sending || voice.stage) return
     show()
     busy(true)
     setInput("")
@@ -118,11 +127,7 @@ function App() {
     update({ text: "" })
     try {
       const answer = await chat(message, update, setMe, localOnly)
-      if (voice && window.speechSynthesis) {
-        const reading = new SpeechSynthesisUtterance(answer)
-        reading.lang = "en-IN"
-        speechSynthesis.speak(reading)
-      }
+      voice.read(answer)
     } catch (e) {
       update({ text: (e as Error).message })
       refresh().catch(fail)
@@ -335,15 +340,13 @@ function App() {
               New chat
             </button>
             <button
-              className={"audio row " + (voice ? "accent" : "")}
+              className={"audio row " + (voice.enabled ? "accent" : "")}
               title="Read replies aloud"
-              onClick={() => {
-                if (!window.speechSynthesis) return notice("Voice unavailable in this browser")
-                speechSynthesis.cancel()
-                speak(!voice)
-              }}
+              aria-pressed={voice.enabled}
+              onClick={voice.toggle}
             >
-              {voice ? <Volume2 size={17} /> : <VolumeX size={17} />}Voice {voice ? "on" : "off"}
+              {voice.enabled ? <Volume2 size={17} /> : <VolumeX size={17} />}Read aloud{" "}
+              {voice.enabled ? "on" : "off"}
             </button>
           </div>
           {!messages.length ? (
@@ -355,7 +358,12 @@ function App() {
               <p>Tell me your mood, budget or favourite dish. I’ll find a match.</p>
               <div className="cards">
                 {cards.map(([kind, title, sub, prompt]) => (
-                  <button key={kind} className={"card " + kind} onClick={() => send(prompt)}>
+                  <button
+                    disabled={!!voice.stage}
+                    key={kind}
+                    className={"card " + kind}
+                    onClick={() => send(prompt)}
+                  >
                     <ArrowUpRight size={17} />
                     {art(kind)}
                     <b>{title}</b>
@@ -408,7 +416,7 @@ function App() {
                         <button
                           className="choice"
                           key={d.id}
-                          disabled={sending || i !== messages.length - 1}
+                          disabled={sending || !!voice.stage || i !== messages.length - 1}
                           onClick={() => send(["First", "Second", "Third"][j] + " one")}
                         >
                           <span>
@@ -427,6 +435,7 @@ function App() {
                         </button>
                       ))}
                       {!sending &&
+                        !voice.stage &&
                         i === messages.length - 1 &&
                         ((m.preview && m.preview.version === cart.version) ||
                           m.text.includes("yes again") ||
@@ -457,40 +466,97 @@ function App() {
             {error && !panel && (
               <div className="error row between" role="alert">
                 {error}
-                <button onClick={() => notice("")}>
+                <button aria-label="Dismiss message" onClick={() => notice("")}>
                   <X size={16} />
                 </button>
               </div>
             )}
-            <form
-              className="composer row"
-              onSubmit={(e) => {
-                e.preventDefault()
-                send(input)
-              }}
+            <div
+              role="group"
+              aria-label="Compose a message"
+              className={"composer row" + (voice.stage ? " recording" : "")}
             >
-              <input
-                ref={field}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                aria-label="Message Genie"
-                maxLength={1000}
-                placeholder={listening ? "Listening…" : "Ask Genie for anything you’re craving…"}
-              />
-              <button
-                type="button"
-                className={listening ? "accent" : ""}
-                title="Speak your order"
-                aria-label="Use microphone"
-                disabled={listening}
-                onClick={() => listen(setInput, record, notice)}
-              >
-                <Mic size={21} />
-              </button>
-              <button className="send" disabled={sending} aria-label="Send message">
-                <ArrowUp size={24} strokeWidth={2.5} />
-              </button>
-            </form>
+              <div className="draft">
+                {voice.stage && (
+                  <div className="mic-state row" role="status">
+                    {voice.stage === "Listening…" && <i aria-hidden="true" />}
+                    {voice.stage}
+                  </div>
+                )}
+                <textarea
+                  ref={field}
+                  rows={1}
+                  readOnly={!!voice.stage}
+                  value={voice.stage ? voice.transcript : input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault()
+                      send(input)
+                    }
+                  }}
+                  aria-label="Message Genie"
+                  maxLength={1000}
+                  placeholder={
+                    voice.stage
+                      ? voice.stage === "Listening…"
+                        ? "Speak your order"
+                        : ""
+                      : "Ask Genie for anything you’re craving…"
+                  }
+                />
+              </div>
+              {voice.stage ? (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Cancel voice input"
+                    title="Cancel"
+                    className="mic"
+                    onClick={voice.reset}
+                  >
+                    <X size={21} />
+                  </button>
+                  <button
+                    key="stop"
+                    type="button"
+                    className="stop-mic"
+                    aria-label="Stop listening"
+                    title="Stop and review"
+                    disabled={voice.stage === "Finishing…"}
+                    onClick={voice.stop}
+                  >
+                    <Square size={15} fill="currentColor" />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="mic"
+                    title="Speak your order"
+                    aria-label="Use microphone"
+                    disabled={sending}
+                    onClick={() => {
+                      field.current?.blur()
+                      voice.start(input)
+                    }}
+                  >
+                    <Mic size={21} />
+                  </button>
+                  <button
+                    key="send"
+                    type="button"
+                    className="send"
+                    onClick={() => send(input)}
+                    disabled={sending || !input.trim()}
+                    aria-label="Send message"
+                  >
+                    <ArrowUp size={24} strokeWidth={2.5} />
+                  </button>
+                </>
+              )}
+            </div>
             <div className="foot row">
               <ShieldCheck size={14} />
               <label title="Allow Groq to interpret your food request and cart item names and quantities. Keep personal information out of chat.">

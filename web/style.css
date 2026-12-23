@@ -159,6 +159,9 @@ main {
   padding: 8px;
 }
 .welcome {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
   margin: auto;
   width: 100%;
   text-align: center;
@@ -285,6 +288,7 @@ small,
   margin-top: 4px;
 }
 .bottom {
+  flex: none;
   width: 100%;
   max-width: 860px;
 }
@@ -302,20 +306,79 @@ small,
   border-color: #fba47c;
   box-shadow: 0 0 0 3px #fff0e8;
 }
-.composer input {
+.draft {
   min-width: 0;
   flex: 1;
+}
+.composer textarea {
+  width: 100%;
+  display: block;
+  resize: none;
+  font: inherit;
+  line-height: 22px;
+  max-height: 110px;
+  overflow-y: auto;
   background: none;
   border: 0;
   outline: none;
   padding: 0;
   font-size: 16px;
 }
-input::placeholder {
+input::placeholder,
+textarea::placeholder {
   color: #918d89;
 }
-.composer button:not(.send) {
+.composer .mic {
+  width: 44px;
+  height: 44px;
+  flex: none;
   color: #706e6b;
+}
+.composer .mic:disabled {
+  opacity: 0.55;
+}
+.composer.recording {
+  border-color: #df6238;
+  background: #fffaf6;
+  box-shadow: 0 0 0 3px #ffede3;
+  gap: 6px;
+}
+.mic-state {
+  color: #aa3311;
+  font-weight: 700;
+  font-size: 14px;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+.mic-state i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #d0391e;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mic-state i {
+    animation: mic-pulse 1.4s ease-out infinite;
+  }
+}
+@keyframes mic-pulse {
+  from {
+    box-shadow: 0 0 0 0 #d0391e66;
+  }
+  to {
+    box-shadow: 0 0 0 6px #d0391e00;
+  }
+}
+.composer .stop-mic {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #c13422;
+  color: white;
+}
+.composer .stop-mic:disabled {
+  opacity: 0.55;
 }
 .send,
 .primary {
@@ -797,8 +860,10 @@ dialog .basket {
     gap: 11px;
     border-radius: 20px;
   }
-  .composer input::placeholder {
+  .composer textarea::placeholder {
     font-size: 14px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .send {
     width: 39px;
@@ -871,7 +936,21 @@ dialog .basket {
   }
   main {
     padding-block: 14px;
-    min-height: 560px;
+    min-height: 480px;
+  }
+}
+@media (max-width: 650px) and (max-height: 740px) {
+  .chat:has(.recording) .cards {
+    display: none;
+  }
+  .welcome .genie {
+    width: clamp(72px, 13dvh, 96px);
+  }
+  .welcome .cards {
+    margin-top: 12px;
+  }
+  .welcome .card .art {
+    width: 35px;
   }
 }
 .access {

@@ -110,29 +110,3 @@ export async function chat(
   if (!complete) throw Error("Connection interrupted. Check your cart and orders before retrying.")
   return msg.text
 }
-type Recognition = {
-  lang: string
-  start: () => void
-  onend: () => void
-  onresult: (e: { results: { transcript: string }[][] }) => void
-  onerror: () => void
-}
-export function listen(
-  onText: (s: string) => void,
-  active: (b: boolean) => void,
-  error: (s: string) => void,
-) {
-  const platform = window as unknown as {
-    SpeechRecognition?: new () => Recognition
-    webkitSpeechRecognition?: new () => Recognition
-  }
-  const Speech = platform.SpeechRecognition ?? platform.webkitSpeechRecognition
-  if (!Speech) return error("Voice input isn’t supported in this browser. Try Chrome.")
-  const input = new Speech()
-  input.lang = "en-IN"
-  input.onresult = (e) => onText(e.results[0][0].transcript)
-  input.onend = () => active(false)
-  input.onerror = () => error("Couldn’t hear you. Check your microphone permissions.")
-  active(true)
-  input.start()
-}
