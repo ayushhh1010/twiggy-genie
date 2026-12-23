@@ -72,7 +72,13 @@ try {
   const stop = page.getByRole("button", { name: "Stop listening" })
   const cancel = page.getByRole("button", { name: "Cancel voice input" })
   const send = page.getByRole("button", { name: "Send message" })
+  const checkDraft = async () => {
+    assert.ok(
+      await draft.evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientHeight >= 22),
+    )
+  }
   const checkLayout = async () => {
+    await checkDraft()
     const box = await stop.boundingBox()
     assert.ok(
       box &&
@@ -82,6 +88,8 @@ try {
     )
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
   }
+  await draft.waitFor()
+  await checkDraft()
   await draft.fill("order")
   await page.evaluate(() => (sessionStorage.blocked = "1"))
   await mic.tap()
@@ -127,6 +135,7 @@ try {
   await signal("result", "a dosa under 300")
   await stop.tap()
   assert.equal(await draft.inputValue(), "order a dosa under 300")
+  await checkDraft()
   assert.equal(sent, 0)
   await send.tap()
   await page.getByText(/Shall I place it/).waitFor()

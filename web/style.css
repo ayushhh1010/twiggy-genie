@@ -316,7 +316,10 @@ small,
   resize: none;
   font: inherit;
   line-height: 22px;
+  min-height: 22px;
   max-height: 110px;
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
   overflow-y: auto;
   background: none;
   border: 0;
@@ -862,8 +865,6 @@ dialog .basket {
   }
   .composer textarea::placeholder {
     font-size: 14px;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
   .send {
     width: 39px;

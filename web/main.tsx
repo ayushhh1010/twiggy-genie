@@ -502,7 +502,7 @@ function App() {
                       ? voice.stage === "Listening…"
                         ? "Speak your order"
                         : ""
-                      : "Ask Genie for anything you’re craving…"
+                      : "Ask Genie…"
                   }
                 />
               </div>
