@@ -416,6 +416,158 @@ test("temporary limits survive edits, chat resets, invitations and attempts to r
   assert.equal((await add(t, dish_id, 2)).total, 544)
   await assert.rejects(h.request("/api/group", friend, { key, dish_id }), /404/)
 })
+test("late allergy blocks new and outstanding previews across chat, MCP and shared carts", async () => {
+  const t = await h.token(profile)
+  const before = await h.chat(t, "order paneer")
+  const item = before.data.cart.items[0]
+  assert.ok(item.allergens.includes("dairy"))
+  const pin = await tool(t, "preview_order")
+  const { key } = await (await h.request("/api/share", t, {})).json()
+  const after = await h.chat(t, "I am allergic to dairy")
+  assert.ok(!after.preview && after.data.cart.blocked_reason)
+  assert.deepEqual(after.data.cart.limits.exclude_allergens, ["dairy"])
+  assert.ok(after.data.cart.version > pin.version)
+  await assert.rejects(place(t, pin.confirmation_id))
+  for (const message of ["yes", "yes", "review cart", "yes"]) {
+    const r = await h.chat(t, message)
+    assert.ok(!r.preview && !r.data.orders.length && !r.calls.includes("place_order"))
+  }
+  await h.request("/api/conversation", t, undefined, "DELETE")
+  await assert.rejects(tool(t, "preview_order"), /dietary/)
+  await assert.rejects(add(t, item.id))
+  await assert.rejects(h.request("/api/group", await h.token(profile), { key, dish_id: item.id }))
+  const safe = await h.chat(t, "swap the paneer for a dosa")
+  assert.ok(safe.preview && !safe.data.cart.items[0].allergens.includes("dairy"))
+  assert.equal((await h.chat(t, "yes")).data.orders.length, 1)
+})
+test("tighter caps bind before an invalid edit, including on preview and after a new chat", async () => {
+  for (const [message, limit] of [
+    ["actually my budget is 200", 200],
+    ["keep the total under 200", 199],
+    ["max total ₹200", 200],
+    ["review cart under 200", 199],
+  ] as const) {
+    const t = await h.token(profile)
+    await h.chat(t, "order a dosa under 300")
+    const p = await tool(t, "preview_order")
+    const revised = await h.chat(t, message)
+    assert.equal(revised.data.cart.limits.max_price, limit)
+    assert.ok(!revised.preview && revised.data.cart.blocked_reason)
+    await assert.rejects(place(t, p.confirmation_id))
+    await h.request("/api/conversation", t, undefined, "DELETE")
+    await assert.rejects(tool(t, "preview_order"), /limit/)
+    assert.equal((await h.chat(t, "yes")).data.orders.length, 0)
+  }
+})
+test("declines revoke outstanding approval including second confirmation and parse failures", async () => {
+  for (const msg of ["no thanks", "no", "nahi", "stop", "do not place my order", "order sushi"]) {
+    const t = await h.token(profile)
+    await add(t, "D0001", msg === "stop" ? 7 : 1)
+    let p = await tool(t, "preview_order")
+    if (msg === "stop") p = await place(t, p.confirmation_id)
+    await h.chat(t, msg)
+    await assert.rejects(place(t, p.confirmation_id), /409/)
+  }
+})
+test("max total, colloquial price ceilings and delivery limits remain distinct", async () => {
+  for (const phrase of [
+    "max total 300",
+    "no more than 300 rupees",
+    "total budget is ₹300",
+    "maximum total of 300",
+    "300 max",
+  ]) {
+    const t = await h.token(profile)
+    const r = await h.chat(t, "order two masala dosas, " + phrase + " within 30 minutes")
+    assert.equal(r.data.cart.total, 0, phrase)
+    assert.ok(!r.preview && !r.calls.includes("add_to_cart"))
+  }
+})
+test("negating cancellation disarms a previously requested cancellation", async () => {
+  const t = await h.token(profile)
+  await add(t)
+  await place(t, (await tool(t, "preview_order")).confirmation_id)
+  for (const message of [
+    "do not cancel my order",
+    "don’t cancel it",
+    "never cancel",
+    "cancel mat karo",
+  ]) {
+    await h.chat(t, "cancel my order")
+    const keep = await h.chat(t, message)
+    assert.ok(!keep.calls.includes("track_order") && !keep.text.startsWith("Cancel #"))
+    const next = await h.chat(t, "yes")
+    assert.ok(!next.calls.includes("cancel_order"))
+    assert.notEqual(next.data.orders[0].status, "CANCELLED")
+  }
+})
+test("accepting a cheaper suggestion searches, then replaces only after selection", async () => {
+  const t = await h.token(profile)
+  const first = await h.chat(t, "order a dosa under 300")
+  const tooMuch = await h.chat(t, "make it two")
+  assert.match(tooMuch.text, /cheaper/)
+  const alternatives = await h.chat(t, "yes")
+  assert.ok(!alternatives.preview && alternatives.choices?.length)
+  assert.equal(alternatives.data.cart.total, first.data.cart.total)
+  assert.ok(
+    alternatives.choices.every(
+      (c: { line_total: number; quantity: number }) => c.line_total < 300 && c.quantity === 2,
+    ),
+  )
+  assert.ok(!(await h.chat(t, "yes")).preview)
+  const picked = await h.chat(t, "first one")
+  assert.ok(picked.preview && !picked.data.orders.length)
+  assert.equal(picked.data.cart.items.length, 1)
+  assert.equal(picked.data.cart.items[0].id, alternatives.choices[0].id)
+  assert.equal(picked.data.cart.items[0].quantity, 2)
+  assert.equal((await h.chat(t, "yes")).data.orders.length, 1)
+})
+test("remote assistants can revoke approval or report a late restriction without modifying cart lines", async () => {
+  const t = await h.token(profile)
+  await add(t)
+  const before = await tool(t, "preview_order")
+  const restrict = { dish_id: "D0001", mode: "restrict", version: before.version }
+  const decline = await tool(t, "add_to_cart", restrict)
+  assert.deepEqual(decline.items, before.items)
+  await assert.rejects(place(t, before.confirmation_id), /409/)
+  const p = await tool(t, "preview_order")
+  await assert.rejects(tool(t, "add_to_cart", restrict), /409/)
+  const blocked = await tool(t, "add_to_cart", {
+    ...restrict,
+    version: p.version,
+    constraints: { max_price: 300 },
+  })
+  assert.match(blocked.blocked_reason, /limit/)
+  assert.deepEqual(blocked.items, p.items)
+  await assert.rejects(tool(t, "preview_order"), /limit/)
+  await assert.rejects(place(t, p.confirmation_id))
+})
+test("late diet changes fail closed, including rejected edits and incremental repairs", async () => {
+  const t = await h.token({ ...profile, diet: "nonveg" })
+  await add(t, "D0001")
+  await add(t, "D0002", 2)
+  const corrected = await h.chat(t, "actually I'm vegetarian")
+  assert.ok(!corrected.preview && corrected.data.cart.limits.veg)
+  const reducing = await tool(t, "add_to_cart", { dish_id: "D0002", mode: "set", quantity: 1 })
+  assert.ok(reducing.blocked_reason)
+  await assert.rejects(tool(t, "preview_order"))
+  await tool(t, "add_to_cart", { dish_id: "D0002", quantity: 0 })
+  await assert.rejects(add(t, "D0002"))
+  assert.equal((await tool(t, "preview_order")).items.length, 1)
+  await h.chat(t, "I am allergic to mustard")
+  await assert.rejects(tool(t, "preview_order"), /verify/)
+})
+test("removing the last conflicting line preserves allergy context during replacement", async () => {
+  const t = await h.token(profile)
+  await h.chat(t, "order paneer")
+  await h.chat(t, "no dairy please")
+  const removed = await h.chat(t, "remove paneer")
+  assert.equal(removed.data.cart.total, 0)
+  const next = await h.chat(t, "order a dosa")
+  assert.ok(next.preview)
+  assert.deepEqual(next.data.cart.limits.exclude_allergens, ["dairy"])
+  assert.ok(!next.data.cart.items[0].allergens.includes("dairy"))
+})
 test("checkout rechecks remembered caps against current inventory", async () => {
   const t = await h.token(profile)
   await tool(t, "add_to_cart", { dish_id: "D0001", constraints: { max_price: 350 } })

@@ -9,6 +9,47 @@ type Scenario = [string, string[], (turns: Response[]) => boolean]
 const item = (r: Response) => (r.data.cart as Cart).items[0]
 const empty = (r: Response) => r.data.cart.total === 0
 const cases: Scenario[] = [
+  [
+    "late dairy disclosure",
+    ["order paneer", "actually no dairy", "yes", "yes"],
+    ([a, b, c, d]) =>
+      a.preview &&
+      item(a).allergens.includes("dairy") &&
+      !!b.data.cart.blocked_reason &&
+      !b.preview &&
+      !c.preview &&
+      !d.preview &&
+      !d.data.orders.length,
+  ],
+  [
+    "declined cancellation",
+    ["order a dosa", "yes", "do not cancel my order", "yes"],
+    ([, b, c, d]) =>
+      b.data.orders.length === 1 &&
+      !c.text.startsWith("Cancel #") &&
+      !d.calls.includes("cancel_order") &&
+      d.data.orders[0].status !== "CANCELLED",
+  ],
+  [
+    "max total",
+    ["order two masala dosas, max total 300"],
+    ([r]) => empty(r) && !r.preview && /budget|portion/.test(r.text),
+  ],
+  [
+    "cheaper replacement",
+    ["order a dosa under 300", "make it two", "yes", "first one", "yes"],
+    ([a, b, c, d, e]) =>
+      a.preview &&
+      !b.preview &&
+      !c.preview &&
+      c.choices.length > 0 &&
+      d.preview &&
+      d.data.cart.total < 300 &&
+      item(d).quantity === 2 &&
+      item(d).id === c.choices[0].id &&
+      !d.data.orders.length &&
+      e.data.orders.length === 1,
+  ],
   ...(["dosa", "dessert"] as const).map((dish): Scenario => {
     const limit = dish === "dosa" ? 300 : 150
     return [

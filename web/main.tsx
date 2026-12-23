@@ -207,6 +207,11 @@ function App() {
       ) : (
         <div className="cartItems">
           <h3>{cart.restaurant_name}</h3>
+          {cart.blocked_reason && (
+            <p role="alert" className="error">
+              {cart.blocked_reason}
+            </p>
+          )}
           {cart.items.map((d) => (
             <div className="item" key={d.id}>
               <b>{d.name}</b>
@@ -225,7 +230,7 @@ function App() {
                   </button>
                   {d.quantity}
                   <button
-                    disabled={sending}
+                    disabled={sending || !!cart.blocked_reason}
                     aria-label={"Add one " + d.name}
                     onClick={() => adjust(d.id, d.quantity + 1)}
                   >
@@ -249,10 +254,14 @@ function App() {
             <Clock3 size={15} />
             {cart.eta_minutes} min · {p.address || p.city}
           </small>
-          <button className="primary" disabled={sending} onClick={() => send("Review cart")}>
+          <button
+            className="primary"
+            disabled={sending || !!cart.blocked_reason}
+            onClick={() => send("Review cart")}
+          >
             Review order <ChevronRight size={18} />
           </button>
-          <button className="row invite" onClick={share}>
+          <button className="row invite" disabled={!!cart.blocked_reason} onClick={share}>
             <Users size={16} />
             Invite friends
           </button>
@@ -436,6 +445,7 @@ function App() {
                       ))}
                       {!sending &&
                         !voice.stage &&
+                        (!cart.blocked_reason || m.text.startsWith("Cancel ")) &&
                         i === messages.length - 1 &&
                         ((m.preview && m.preview.version === cart.version) ||
                           m.text.includes("yes again") ||

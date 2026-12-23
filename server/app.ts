@@ -288,8 +288,10 @@ export function createApp(db: DB) {
       )
       if (!row) throw new Rule("This invitation has expired", 404)
       const host = await account(q, row.id)
-      const { restaurant_id, total, limits } = await cart(q, host)
+      const { restaurant_id, total, limits, blocked_reason } = await cart(q, host)
       if (!restaurant_id) throw new Rule("Group closed")
+      if (blocked_reason)
+        throw new Rule("This group order is paused while the host reviews the cart.")
       const guest = await account(q, res.locals.id)
       const available = await menu(q, host.profile, {
         restaurant_id,

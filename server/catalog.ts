@@ -119,7 +119,7 @@ export const filters = z.object({
   min_rating: rating.optional().describe("Minimum restaurant rating"),
   min_price: z.int().nonnegative().optional(),
   max_price: z.int().nonnegative().optional(),
-  max_eta_minutes: z.int().positive().optional(),
+  max_eta_minutes: z.int().nonnegative().optional(),
   min_spice: z.int().min(0).max(5).optional(),
   max_spice: z.int().min(0).max(5).optional(),
 })

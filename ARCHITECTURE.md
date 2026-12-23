@@ -34,6 +34,10 @@ The single `twiggy` scope grants the eight MCP tools. Codes last 90 seconds. Acc
 
 ## Why checkout lives in code
 
+Before planning a non-affirmative turn, Genie revokes either stage of pending approval and saves tighter limits against an existing cart. This transaction survives a failed edit or model call. External assistants can relay a decline or new limits through `add_to_cart` in `restrict` mode. Cart-specific corrections leave the saved profile unchanged.
+
+If the current lines conflict with new limits, `blocked_reason` explains why preview, placement and group additions are paused. The user can reduce quantities, remove lines or select a compliant replacement. An unverifiable dietary requirement blocks checkout until the cart is cleared. Saying yes to a cheaper alternative starts a search. Choosing a replacement requires a selection, a new preview and separate confirmation.
+
 Cart limits are stored alongside the versioned lines in PostgreSQL, independently of conversation state. Each successful edit can lower the price and ETA ceilings or tighten dietary restrictions. Explicit exclusions accumulate until the cart empties. Group additions, UI edits and external tools all use the same write transaction. Preview and placement independently validate the entire cart against current menu data and saved limits. Older pending previews with recoverable chat filters inherit them when loaded and may require a fresh preview.
 
 An assistant can hallucinate an ID, retry a timed-out request, or receive misleading instructions. The database is the authority over whether a cart is eligible for checkout.

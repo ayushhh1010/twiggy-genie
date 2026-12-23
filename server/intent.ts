@@ -21,10 +21,11 @@ const names = [...new Set(dishes.map((d) => d.name.toLowerCase().split(" (")[0])
 const cuisines = [...new Set(restaurants.map((r) => r.cuisine.toLowerCase()))]
 const words =
   /\b(biryani|dosa|pav|paneer|prawn|mutton|chicken|noodles?|rice|salad|brownie|chocolate|idli|vada|khichdi|egg|fish|paratha|dal|chole|roll|chaat|thali|puri|jamun|manchurian|crab|upma|custard|chikki|sambar|tikka|fried rice)\b/
-export function parse(text: string) {
+function normalize(text: string) {
   const s = text
     .toLowerCase()
     .trim()
+    .replace(/[’‘]/g, "'")
     .replace(/(\d),(\d{3})/g, "$1$2")
     .replace(/biryanis/g, "biryani")
     .replace(/dosas/g, "dosa")
@@ -42,35 +43,31 @@ export function parse(text: string) {
       (n) => String(quantities[n.trim()]) + " ",
     )
     .replace(/\b(?:a kick|extra hot|mirch wala)\b/g, "spicy")
-    .replace(/rupees|\brs\.?/g, "₹")
+    .replace(/\b(?:rupees?|inr|rs)\b\.?/g, "₹")
     .replace(/bangalore/g, "bengaluru")
+  return s
+}
+
+// Extract safety constraints even when the rest of the utterance is unsupported.
+export function restrictions(text: string) {
+  const s = normalize(text)
   const filters: Filters = {}
-  if (
-    /\b(vegan|veganism|halal|kosher|sugar.free|diabetic|lactose intolerance|sesame|mustard|celery|lupin|sulphite)\b/.test(
-      s,
-    )
+  const amounts = s.matchAll(
+    /(?:\b(?:under|below|less than|within|up to|no more than|at most|(?:max(?:imum)?\s+)?(?:total\s+)?(?:budget|total|limit|cap)|max(?:imum)?)\b(?:\s+(?:is|of|to|at))?\s*[:=]?\s*₹?\s*|₹\s*)(\d+)\b(?!\s*(?:min|hours?|hrs?))|\b(\d+)\s*(?:₹|ke andar|max(?:imum)?\b)/g,
   )
-    throw new Rule(
-      "I can’t verify that dietary requirement from these menus. Which other dish would you like to check?",
+  for (const match of amounts) {
+    const amount = Number(match[1] ?? match[2]) - (/under|below|less than/.test(match[0]) ? 1 : 0)
+    filters.max_price = Math.max(0, Math.min(filters.max_price ?? 100000, amount))
+  }
+  for (const eta of s.matchAll(/(?:(under|below|less than)\s*)?(\d+)\s*min/g)) {
+    const minutes = Number(eta[2]) - (eta[1] ? 1 : 0)
+    filters.max_eta_minutes = Math.max(
+      0,
+      Math.min(filters.max_eta_minutes ?? Number.MAX_SAFE_INTEGER, minutes),
     )
-  if (/\b(don't|do not|dont|never) (add|order|place|buy)|\bjust (looking|browsing)\b/.test(s))
-    throw new Rule("I won’t change your cart. Would you like to browse the menu?")
-  const amount =
-    s.match(
-      /(?:under|below|less than|within|budget(?: of)?|up to|max(?:imum)?|at most|₹)\s*₹?\s*(\d+)\b(?!\s*(?:min|hours?|hrs?))/,
-    ) ?? s.match(/(\d+)\s*(?:₹|ke andar)/)
-  if (amount) filters.max_price = +amount[1] - (/under|below|less than/.test(amount[0]) ? 1 : 0)
-  const eta = s.match(/(\d+)\s*(?:min|minute)/)
-  if (eta) filters.max_eta_minutes = +eta[1] - (/under \d+\s*min/.test(s) ? 1 : 0)
-  if (/half an hour/.test(s)) filters.max_eta_minutes = 30
-  const rating =
-    s.match(/(\d(?:\.\d)?)\s*(?:\+|stars?|rated)/) ??
-    s.match(/rat(?:ed|ing)\s*(?:above|over|at least)?\s*(\d(?:\.\d)?)/)
-  if (rating) filters.min_rating = +rating[1]
-  const mild =
-    /mild|not spicy|less spicy|no spice|kam teekha|non.spicy|not too spicy|not hot|no heat/.test(s)
-  if (mild) filters.max_spice = 2
-  else if (/spicy|hot and|teekha|teekhi|t[i]+kha|masaledar/.test(s)) filters.min_spice = 4
+  }
+  if (/half an hour/.test(s))
+    filters.max_eta_minutes = Math.min(30, filters.max_eta_minutes ?? Infinity)
   if (/\bjain\b/.test(s)) filters.diet = "jain"
   else if (/eggetarian/.test(s)) filters.diet = "eggetarian"
   else if (!/non.?veg/.test(s) && /\b(veg|vegetarian|pure veg|shakahari|vegan)\b/.test(s))
@@ -95,7 +92,30 @@ export function parse(text: string) {
   })
   if (/\bnuts?\b/.test(s)) avoid.push("tree_nut", "peanut")
   if (avoid.length) filters.exclude_allergens = [...new Set(avoid)]
-  if (/allerg/.test(s) && !avoid.length)
+  const unsupported =
+    /\b(vegan|veganism|halal|kosher|sugar.free|diabetic|lactose intolerance|sesame|mustard|celery|lupin|sulphite)\b/.test(
+      s,
+    )
+  const unknownAllergy = /allerg/.test(s) && !avoid.length
+  return { s, filters, unsupported, unknownAllergy }
+}
+export function parse(text: string) {
+  const { s, filters, unsupported, unknownAllergy } = restrictions(text)
+  if (unsupported)
+    throw new Rule(
+      "I can’t verify that dietary requirement from these menus. Which other dish would you like to check?",
+    )
+  if (/\b(don't|do not|dont|never) (add|order|place|buy)|\bjust (looking|browsing)\b/.test(s))
+    throw new Rule("I won’t change your cart. Would you like to browse the menu?")
+  const rating =
+    s.match(/(\d(?:\.\d)?)\s*(?:\+|stars?|rated)/) ??
+    s.match(/rat(?:ed|ing)\s*(?:above|over|at least)?\s*(\d(?:\.\d)?)/)
+  if (rating) filters.min_rating = +rating[1]
+  const mild =
+    /mild|not spicy|less spicy|no spice|kam teekha|non.spicy|not too spicy|not hot|no heat/.test(s)
+  if (mild) filters.max_spice = 2
+  else if (/spicy|hot and|teekha|teekhi|t[i]+kha|masaledar/.test(s)) filters.min_spice = 4
+  if (unknownAllergy)
     throw new Rule(
       "Which allergen should I exclude? I can check peanut, tree nut, dairy, soy, egg, gluten and shellfish.",
     )

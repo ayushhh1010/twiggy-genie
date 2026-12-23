@@ -96,6 +96,8 @@ Browser routes include `POST /api/signup` (email, password of at least ten chara
 
 For an atomic multi-item add, use `{"dish_id":"D0001","quantity":1,"additional_items":[{"dish_id":"D0003","quantity":1}],"constraints":{"max_price":900,"veg":true}}`. The entire add fails if any line is ineligible. Pass temporary limits in `add_to_cart.constraints` when using a remote assistant. Search filters alone do not set cart limits. The full-cart price, ETA, diet and allergen restrictions persist across cart edits, new chats, group additions and checkout. They can only tighten until you empty the cart. A successful checkout also resets them.
 
+For a later correction, call `view_cart` and use the current version and an existing line's dish ID in `add_to_cart`. For example, `{"dish_id":"D0001","mode":"restrict","version":1,"constraints":{"max_price":199,"exclude_allergens":["dairy"]}}` tightens limits without changing quantities. Omit `constraints` in this mode to revoke a preview after a decline. An external assistant has to relay these changes to the server. Refresh cached tool schemas if this mode is missing. If the cart returns `blocked_reason`, help the user remove or replace conflicting lines. Always show a fresh preview and wait for explicit approval before placing.
+
 ## Voice on mobile
 
 Tap the microphone and wait for the red dot and “Listening…” before speaking. The red square stops recording and the × discards it. Review the final text in the message box and tap Send. Speech alone cannot submit an order. “Read aloud” controls replies independently. The browser handles English (India) recognition and may send audio to its speech provider. Recognition availability and accuracy depend on the browser, network and microphone. Typed input remains available.
@@ -117,10 +119,10 @@ The integration suite uses an ephemeral PostgreSQL-compatible database and a liv
 
 | Test run | Tasks passed | Measured violations | Mean calls | Mean latency | Model cost |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [Supplied, local](docs/eval.json) | 35/40 | 0 | 4.70 | 65.10 ms | US$0 |
+| [Supplied, local](docs/eval.json) | 35/40 | 0 | 4.70 | 47.30 ms | US$0 |
 | [Supplied, prior Groq run](docs/eval-groq.json) | 35/40 | 0 | 4.47 | 708.80 ms | US$0 |
-| [Additional dialogues, local](docs/dialogues.json) | 21/21 | 0 | 6.76 | 99.95 ms | US$0 |
-| [Separate recovery dialogues, local](docs/recovery.json) | 5/5 | 0 | 12.00 | 222.60 ms | US$0 |
+| [Additional dialogues, local](docs/dialogues.json) | 25/25 | 0 | 7.16 | 73.36 ms | US$0 |
+| [Separate recovery dialogues, local](docs/recovery.json) | 5/5 | 0 | 12.00 | 317.80 ms | US$0 |
 
 The current grader additionally compares every placed cart with its preview and checks totals, catalogue identity, venue, city and explicit restrictions. The historical Groq result predates these additional checks. Run `npm run eval -- --live` against the deployed simulator after it wakes to exercise the configured model with disposable sessions. This consumes inference quota and reports results to stdout separately from the local files.
 

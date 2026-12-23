@@ -1,5 +1,6 @@
 import { cartInventory } from "./inventory.ts"
 import { randomUUID } from "node:crypto"
+import { isDeepStrictEqual } from "node:util"
 import { z } from "zod"
 import {
   conflict,
@@ -49,6 +50,10 @@ export function combineLimits(previous: Limits = {}, next: Limits = {}): Limits 
   return limits
 }
 const cartSchema = z.object({
+  blocked_reason: z
+    .string()
+    .optional()
+    .describe("Checkout is blocked until the cart is corrected."),
   version: z.int(),
   restaurant_id: z.string().nullable(),
   restaurant_name: z.string().nullable(),
@@ -85,7 +90,12 @@ const edit = z
     dish_id: id,
     quantity: z.int().min(0).max(50).default(1).describe("Units to add. Zero removes the dish."),
     restaurant_id: z.string().optional(),
-    mode: z.enum(["add", "set", "replace"]).default("add"),
+    mode: z
+      .enum(["add", "set", "replace", "restrict"])
+      .default("add")
+      .describe(
+        "restrict uses an existing dish_id as a cart reference. It revokes approvals and tightens optional constraints without changing quantities.",
+      ),
     replace_dish_id: id.optional().describe("Old line for atomic replacement"),
     version: z.int().optional(),
     additional_items: z
@@ -144,7 +154,7 @@ export const specs = {
   add_to_cart: [
     edit,
     cartSchema,
-    "Add, set quantity, remove (quantity 0) or replace a line in the user's single-restaurant cart. Resets confirmations.",
+    "Add, set quantity, remove (quantity 0) or replace a line in the user's single-restaurant cart. Mode restrict records revised limits or a decline without editing lines. Resets confirmations.",
   ],
   view_cart: [empty, cartSchema, "See the current cart, total and default budget."],
   preview_order: [
@@ -181,12 +191,15 @@ type Line = { id: string; quantity: number }
 export type State = {
   lines: Line[]
   limits?: Limits
+  unverifiedDiet?: boolean
   version: number
   approval?: { digest: string; expires: number; snapshot: string; second: boolean }
   chat?: {
     pending?: string
     filters?: Filters
     options?: string[]
+    replace?: string
+    offer?: "cheaper" | "alternative"
     quantity?: number
     unresolved?: "quantity" | "price" | "budget" | "dish"
     cancel?: string
@@ -217,7 +230,7 @@ export async function cart(q: Query, a: Account): Promise<Cart> {
         a.profile.budget +
         " budget. Change the budget in your profile first.",
     )
-  return {
+  const result: Cart = {
     version: a.state.version,
     restaurant_id: r?.id ?? null,
     restaurant_name: r?.name ?? null,
@@ -228,20 +241,37 @@ export async function cart(q: Query, a: Account): Promise<Cart> {
     eta_minutes: Math.max(0, ...items.map((i) => i.eta_minutes)),
     currency: "INR",
   }
+  const reason = limitViolation(result, a)
+  if (reason) result.blocked_reason = reason
+  return result
 }
 export function invalidate(a: Account) {
   a.state.version++
-  if (!a.state.lines.length) delete a.state.limits
+  if (!a.state.lines.length) {
+    delete a.state.limits
+    delete a.state.unverifiedDiet
+  }
   delete a.state.approval
   delete a.state.chat
 }
-function enforceLimits(c: Cart, a: Account) {
+// Commit limits separately so a failed edit cannot roll back a safety correction.
+export function tighten(a: Account, next: Limits, unverified = false) {
+  if (!a.state.lines.length) return false
+  const limits = combineLimits(a.state.limits, next)
+  if (isDeepStrictEqual(limits, a.state.limits ?? {}) && (!unverified || a.state.unverifiedDiet))
+    return false
+  a.state.limits = limits
+  if (unverified) a.state.unverifiedDiet = true
+  invalidate(a)
+  return true
+}
+function limitViolation(c: Cart, a: Account) {
+  if (a.state.unverifiedDiet)
+    return "I can’t verify this dietary requirement. Clear this cart before starting a different request."
   const caps = c.limits
   if (!caps) return
   if (c.total > (caps.max_price ?? Infinity) || c.eta_minutes > (caps.max_eta_minutes ?? Infinity))
-    throw new Rule(
-      "This cart exceeds your requested price or delivery limit. Reduce the order or start a new cart.",
-    )
+    return "This cart exceeds your requested price or delivery limit. Reduce the order or start a new cart."
   for (const line of c.items) {
     if (
       (caps.veg && line.veg_type !== "veg") ||
@@ -251,13 +281,24 @@ function enforceLimits(c: Cart, a: Account) {
         allergens: caps.exclude_allergens ?? [],
       })
     )
-      throw new Rule("Cart conflicts with your dietary request.")
+      return "Cart conflicts with your dietary request. Remove or replace the conflicting items before checkout."
   }
 }
 export async function change(q: Query, a: Account, f: z.infer<typeof edit>) {
   if (f.version !== undefined && f.version !== a.state.version)
     throw new Rule("Cart changed. Refresh and retry.", 409)
   const extras = f.additional_items ?? []
+  if (f.mode === "restrict") {
+    if (
+      !a.state.lines.some((l) => l.id === f.dish_id) ||
+      extras.length ||
+      f.quantity !== 1 ||
+      f.replace_dish_id
+    )
+      throw new Rule("Use one existing dish ID without quantity changes to update cart limits.")
+    if (!tighten(a, f.constraints ?? {})) invalidate(a)
+    return cart(q, a)
+  }
   if (extras.length && (f.mode !== "add" || !f.quantity))
     throw new Rule("Multiple items require add mode and positive quantities.")
   const inventory = await cartInventory(q, a.profile.city, [
@@ -286,7 +327,9 @@ export async function change(q: Query, a: Account, f: z.infer<typeof edit>) {
   if (!a.state.lines.length)
     await q("UPDATE accounts SET share_hash=NULL,share_expiry=NULL WHERE id=$1", [a.id])
   const updated = await cart(q, a)
-  enforceLimits(updated, a)
+  // Permit incremental removal from a blocked basket, never an increase.
+  const reduction = !extras.length && found && f.mode !== "replace" && count < found.quantity
+  if (updated.blocked_reason && !reduction) throw new Rule(updated.blocked_reason)
   const caps = f.constraints
   if (count && caps) {
     for (const { dish } of inventory.values()) {
@@ -301,7 +344,7 @@ function snapshot(c: Cart, address: string) {
 }
 async function preview(q: Query, a: Account, second = false) {
   const c = await cart(q, a)
-  enforceLimits(c, a)
+  if (c.blocked_reason) throw new Rule(c.blocked_reason)
   if (!c.items.length) throw new Rule("Cart is empty")
   const address = a.profile.address || a.profile.city
   const confirmation_id = secret(),
@@ -324,7 +367,7 @@ async function place(q: Query, a: Account, token: string) {
   const pin = a.state.approval
   const c = await cart(q, a),
     address = a.profile.address || a.profile.city
-  enforceLimits(c, a)
+  if (c.blocked_reason) throw new Rule(c.blocked_reason)
   if (
     !pin ||
     pin.expires <= Date.now() ||
