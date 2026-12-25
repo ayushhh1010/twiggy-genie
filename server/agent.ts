@@ -9,6 +9,16 @@ import { interpret, enrich } from "./language.ts"
 import { cartInventory } from "./inventory.ts"
 
 const lines = (cart: Cart) => cart.items.map((d) => d.quantity + " × " + d.name).join(", ")
+// Menu variants have parenthetical suffixes. Only group recipes we can
+// confidently substitute. A shared ingredient alone doesn't make a match.
+const recipe = (name: string) => name.toLowerCase().split(" (")[0]
+function family(name: string) {
+  const base = recipe(name)
+  if (base === "paneer butter masala" || base === "kadai paneer" || base === "chilli paneer")
+    return "paneer"
+  return base.match(/\b(dosa|biryani|salad|fried rice)\b/)?.[0] ?? base
+}
+const dessert = (name: string) => /\b(rasmalai|custard|chikki|jamun|brownie)\b/i.test(name)
 type Context = NonNullable<State["chat"]>
 const busy = new Set<string>()
 export async function turn(db: DB, id: string, text: string, emit: Emit, localOnly = false) {
@@ -234,7 +244,11 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
       const explicitEta = f.max_eta_minutes
       const multiple = dishesRequested(s)
       const increment = /\b(?:one|1) more\b|\banother (?:one|serving|portion)\b/.test(s)
+      const milder = /\b(less spicy|milder|less heat|kam mirch|kam teekha|less hot)\b/.test(s)
       const fixed =
+        (milder &&
+          current.items.length > 0 &&
+          /^(?:swap|replace|make (?:it|that)|something with|kam mirch|kam teekha)\b/.test(s)) ||
         /\b(remove|delete|take out|usual|reorder|last order|same again|phir se|double it|one more|do kar do|make (?:it|that) (?:a pair|two|three|\d+))\b/.test(
           s,
         )
@@ -268,10 +282,7 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
           }
         }
       }
-      const swap =
-        !refine &&
-        (/swap|replace|instead|less spicy|milder|less heat|kam mirch/.test(s) ||
-          plan?.action === "swap")
+      const swap = !refine && (milder || /swap|replace|instead/.test(s) || plan?.action === "swap")
       const subject = swap ? s.split(/\b(?:for|with|to)\b/)[0] : s
       const named = parse(subject).filters.query
       const matches = current.items.filter(
@@ -445,50 +456,77 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
           ...f,
         })
       }
-      if (acceptingOffer && context?.offer && target) {
-        const qty = context.quantity ?? target.quantity
+      async function alternatives(
+        line: Cart["items"][number],
+        qty: number,
+        limits: Filters,
+        reason: "cheaper" | "alternative" | "milder",
+        venue?: string,
+      ) {
         const caps = {
-          ...combineLimits(current.limits, prior),
-          min_spice: prior?.min_spice,
-          max_spice: prior?.max_spice,
-          min_rating: prior?.min_rating,
+          ...combineLimits(current.limits, limits),
+          min_spice: limits.min_spice,
+          max_spice: limits.max_spice,
+          min_rating: limits.min_rating,
         }
         const remaining =
           Math.min(profile.budget, caps.max_price ?? Infinity) -
           current.total +
-          target.price * target.quantity
+          line.price * line.quantity
         const max_price = Math.min(
           Math.floor(remaining / qty),
-          context.offer === "cheaper" ? target.price - 1 : Infinity,
+          reason === "cheaper" ? line.price - 1 : Infinity,
         )
         const found = await call("search_restaurants", {
           ...caps,
           max_price: Math.max(0, max_price),
         })
         const choices = found.restaurants
-          .filter((r) => current.items.length === 1 || r.id === current.restaurant_id)
+          .filter(
+            (r) =>
+              (!venue || venue === r.id) &&
+              (current.items.length === 1 || r.id === current.restaurant_id),
+          )
           .map((r) => ({
             ...r.best_match,
             venue: r.name,
             quantity: qty,
             line_total: r.best_match.price * qty,
           }))
-          .filter((d) => d.id !== target.id && d.line_total <= remaining)
+          .filter(
+            (d) =>
+              d.id !== line.id &&
+              d.line_total <= remaining &&
+              dessert(d.name) === dessert(line.name),
+          )
           .sort((a, b) => a.line_total - b.line_total)
           .slice(0, 3)
         if (!choices.length) {
+          if (reason === "milder") {
+            await remember({ filters: caps, unresolved: "dish", quantity: qty })
+            return "I couldn’t find a milder match within your limits. Your cart is unchanged. Which dish should I check instead?"
+          }
           await remember({ filters: caps, unresolved: "quantity", quantity: qty })
           return "I couldn’t find a replacement within your limits. How many portions should I check instead?"
         }
         await remember({
           options: choices.map((d) => d.id),
-          replace: target.id,
+          replace: line.id,
           quantity: qty,
           filters: caps,
         })
         emit("choices", choices)
-        return "I’ve left the cart unchanged. Which option should replace " + target.name + "?"
+        return (
+          (reason === "milder"
+            ? "I couldn’t find a comparable milder dish within your limits. "
+            : "") +
+          "I’ve left the cart unchanged. Which option should replace " +
+          line.name +
+          "?"
+        )
       }
+      if (acceptingOffer && context?.offer && target)
+        return alternatives(target, context.quantity ?? target.quantity, prior ?? {}, context.offer)
       const hint =
         !refine &&
         !plan &&
@@ -510,22 +548,33 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
       const qty =
         retryQty ??
         quantity ??
-        (plan?.servings ||
-          (swap ? target?.quantity : context?.unresolved ? context.quantity : 1)) ??
+        (swap
+          ? target?.quantity
+          : plan?.servings || (context?.unresolved ? context.quantity : 1)) ??
         1
       if (!Number.isInteger(qty) || qty < 1 || qty > 50)
         return "How many portions would you like, from 1 to 50?"
       const constraints: Filters = { ...f }
+      let comparable: Cart["items"][number] | undefined
       if (swap && target) {
         Object.assign(constraints, { ...prior, ...f })
         const replacement = s.split(/\b(?:for|with|to)\b/)[1]
-        constraints.query =
-          (replacement ? parse(replacement).filters.query : undefined) || plan?.food || undefined
-        constraints.cuisine = undefined
-        if (/less spicy|milder|less heat|kam mirch/.test(s) || plan?.heat === "less") {
+        const requested = replacement ? parse(replacement).filters : {}
+        const reduceHeat = milder || plan?.heat === "less"
+        constraints.query = requested.query || (reduceHeat ? undefined : plan?.food) || undefined
+        constraints.cuisine = requested.cuisine
+        if (reduceHeat) {
           if (target.spice_level === 0)
             return "That’s already the mildest spice level. Would you like another dish?"
-          constraints.max_spice = target.spice_level - 1
+          if (!requested.query && !requested.cuisine) {
+            comparable = target
+            constraints.query = family(target.name)
+          }
+          constraints.max_spice = Math.min(
+            target.spice_level - 1,
+            f.max_spice ?? 5,
+            prior?.max_spice ?? 5,
+          )
           delete constraints.min_spice
         }
       }
@@ -539,10 +588,15 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
       const candidates: (import("./commerce.ts").Output<"get_menu">["dishes"][number] & {
         venue: string
       })[] = []
-      for (const r of venues.slice(0, 4)) {
+      for (const r of comparable ? venues : venues.slice(0, 4)) {
         const menu = await call("get_menu", { restaurant_id: r.id, ...filters })
         for (const d of menu.dishes) {
           if (swap && d.id === target?.id) continue
+          if (
+            comparable &&
+            (family(d.name) !== family(comparable.name) || d.veg_type !== comparable.veg_type)
+          )
+            continue
           if (
             constraints.query &&
             !d.name.toLowerCase().includes(constraints.query.toLowerCase()) &&
@@ -551,8 +605,10 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
             continue
           candidates.push({ ...d, venue: r.name })
         }
-        if (candidates.length >= 6) break
+        if (!comparable && candidates.length >= 6) break
       }
+      if (comparable && !candidates.length)
+        return alternatives(comparable, qty, constraints, "milder", locked ?? undefined)
       let alternative = false
       let mismatch = ""
       const category = constraints.cuisine?.toLowerCase()
@@ -645,7 +701,9 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
         (light || plan?.sort === "light" ? d.spice_level * 0.6 : 0) -
         (/fast|quick/.test(s) || plan?.sort === "fast" ? d.eta_minutes * 0.2 : 0) -
         (/cheap|budget|affordable/.test(s) || plan?.sort === "cheap" ? d.price * 0.04 : 0)
-      candidates.sort((a, b) => score(b) - score(a))
+      const sameRecipe = (name: string) =>
+        Number(!!comparable && recipe(name) === recipe(comparable.name))
+      candidates.sort((a, b) => sameRecipe(b.name) - sameRecipe(a.name) || score(b) - score(a))
       if (
         alternative ||
         refine ||
@@ -664,6 +722,7 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
           : constraints
         await remember({
           options: choices.map((d) => d.id),
+          replace: swap ? target?.id : undefined,
           filters: selectionFilters,
           quantity: qty,
         })

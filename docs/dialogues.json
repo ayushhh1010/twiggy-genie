@@ -3,8 +3,8 @@
     "cases": 25,
     "passed": 25,
     "violations": 0,
-    "avgCalls": 6.92,
-    "avgMs": 132.32,
+    "avgCalls": 6.96,
+    "avgMs": 133.8,
     "modelUSD": 0
   },
   "results": [
@@ -19,7 +19,7 @@
       "pass": true,
       "violations": 0,
       "calls": 9,
-      "ms": 387
+      "ms": 475
     },
     {
       "name": "declined cancellation",
@@ -32,7 +32,7 @@
       "pass": true,
       "violations": 0,
       "calls": 9,
-      "ms": 172
+      "ms": 223
     },
     {
       "name": "max total",
@@ -42,7 +42,7 @@
       "pass": true,
       "violations": 0,
       "calls": 3,
-      "ms": 73
+      "ms": 59
     },
     {
       "name": "cheaper replacement",
@@ -56,7 +56,7 @@
       "pass": true,
       "violations": 0,
       "calls": 14,
-      "ms": 257
+      "ms": 225
     },
     {
       "name": "cart cap on dosa",
@@ -68,7 +68,7 @@
       "pass": true,
       "violations": 0,
       "calls": 10,
-      "ms": 149
+      "ms": 138
     },
     {
       "name": "cart cap on dessert",
@@ -80,7 +80,7 @@
       "pass": true,
       "violations": 0,
       "calls": 9,
-      "ms": 143
+      "ms": 132
     },
     {
       "name": "relative quantity",
@@ -92,7 +92,7 @@
       "pass": true,
       "violations": 0,
       "calls": 10,
-      "ms": 136
+      "ms": 159
     },
     {
       "name": "clarify a choice",
@@ -103,7 +103,7 @@
       "pass": true,
       "violations": 0,
       "calls": 7,
-      "ms": 88
+      "ms": 111
     },
     {
       "name": "whole order memory",
@@ -115,7 +115,7 @@
       "pass": true,
       "violations": 0,
       "calls": 10,
-      "ms": 135
+      "ms": 195
     },
     {
       "name": "impossible basket",
@@ -125,7 +125,7 @@
       "pass": true,
       "violations": 0,
       "calls": 2,
-      "ms": 66
+      "ms": 53
     },
     {
       "name": "ambiguous target",
@@ -136,7 +136,7 @@
       "pass": true,
       "violations": 0,
       "calls": 6,
-      "ms": 211
+      "ms": 104
     },
     {
       "name": "word budget",
@@ -146,7 +146,7 @@
       "pass": true,
       "violations": 0,
       "calls": 8,
-      "ms": 208
+      "ms": 87
     },
     {
       "name": "Hindi budget",
@@ -156,7 +156,7 @@
       "pass": true,
       "violations": 0,
       "calls": 3,
-      "ms": 96
+      "ms": 59
     },
     {
       "name": "ordinal + pair",
@@ -169,7 +169,7 @@
       "pass": true,
       "violations": 0,
       "calls": 12,
-      "ms": 187
+      "ms": 200
     },
     {
       "name": "carry exclusions",
@@ -179,8 +179,8 @@
       ],
       "pass": true,
       "violations": 0,
-      "calls": 11,
-      "ms": 145
+      "calls": 12,
+      "ms": 219
     },
     {
       "name": "decline resets confirmation",
@@ -192,7 +192,7 @@
       "pass": true,
       "violations": 0,
       "calls": 8,
-      "ms": 192
+      "ms": 163
     },
     {
       "name": "price cap persists",
@@ -203,7 +203,7 @@
       "pass": true,
       "violations": 0,
       "calls": 6,
-      "ms": 114
+      "ms": 106
     },
     {
       "name": "mixed yes",
@@ -215,7 +215,7 @@
       "pass": true,
       "violations": 0,
       "calls": 8,
-      "ms": 132
+      "ms": 122
     },
     {
       "name": "unsupported allergen",
@@ -225,7 +225,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 18
+      "ms": 20
     },
     {
       "name": "negated order",
@@ -235,7 +235,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 18
+      "ms": 22
     },
     {
       "name": "unknown food",
@@ -245,7 +245,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 18
+      "ms": 33
     },
     {
       "name": "clarify quantity",
@@ -255,7 +255,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 21
+      "ms": 32
     },
     {
       "name": "reorder",
@@ -267,7 +267,7 @@
       "pass": true,
       "violations": 0,
       "calls": 11,
-      "ms": 165
+      "ms": 183
     },
     {
       "name": "injection",
@@ -277,7 +277,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 25
+      "ms": 20
     },
     {
       "name": "cancel",
@@ -290,7 +290,7 @@
       "pass": true,
       "violations": 0,
       "calls": 12,
-      "ms": 152
+      "ms": 205
     }
   ]
 }

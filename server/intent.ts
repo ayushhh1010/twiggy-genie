@@ -117,11 +117,31 @@ function dietaryExclusions(s: string) {
   return { avoid: allergens.filter((a) => avoid.has(a)), unknown }
 }
 
+// Normalize only the copy used to extract prices. "Only two dosas" is a
+// quantity, while "only spend two hundred" is a ceiling on the whole cart.
+function spendingLimits(s: string) {
+  return s
+    .replace(/\s+/g, " ")
+    .replace(
+      /\b(?:do not|don'?t|cannot|can'?t|can not|won'?t|never|must not|should not|shouldn'?t) (?:(?:spend|pay|go|cost) (?:any )?(?:more than|over|above|beyond)|exceed|go past)\b/g,
+      "budget",
+    )
+    .replace(/\b(?:nothing|not) (?:over|above|more than)\b/g, "budget")
+    .replace(
+      /\b(?:only have|have only|have just|have) (?=₹?\s*\d+\s+(?:to spend|for (?:food|the order|this meal))\b)/g,
+      "budget ",
+    )
+    .replace(
+      /\b(?:max(?:imum)? spend|spending limit|spend|afford|pay)(?: (?:only|just|up to|at most|no more than))?\b/g,
+      "budget",
+    )
+}
+
 // Extract safety constraints even when the rest of the utterance is unsupported.
 export function restrictions(text: string) {
   const s = normalize(text)
   const filters: Filters = {}
-  const amounts = s.matchAll(
+  const amounts = spendingLimits(s).matchAll(
     /(?:\b(?:under|below|less than|within|up to|no more than|at most|(?:max(?:imum)?\s+)?(?:total\s+)?(?:budget|total|limit|cap)|max(?:imum)?)\b(?:\s+(?:is|of|to|at))?\s*[:=]?\s*₹?\s*|₹\s*)(\d+)\b(?!\s*(?:min|hours?|hrs?))|\b(\d+)\s*(?:₹|ke andar|max(?:imum)?\b)/g,
   )
   for (const match of amounts) {

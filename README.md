@@ -24,6 +24,8 @@ Open [Genie](http://127.0.0.1:3000) or use `http://127.0.0.1:3000/mcp`. Local Po
 
 Try “order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I am vegetarian”. Inspect the tool trace. Try “make it two” or “swap it for something less spicy”. A request that exceeds the budget stops for review. “Yes” is a separate turn after preview. An order above ₹2,000 requires a second yes. No payment or real delivery occurs.
 
+In Genie, try “order paneer”, then “I can spend only 300” or “do not spend more than 300”. Genie saves the ₹300 ceiling on the whole cart before model inference. Earlier approvals expire and checkout stays blocked while the total exceeds the ceiling. Try “swap the paneer for something less spicy”. Genie keeps the portion count and looks for a milder version of the same recipe first. If no comparable dish fits the restrictions, Genie asks you to choose before changing the cart. External MCP clients should apply a new spending ceiling using `add_to_cart` with `mode: "restrict"` and `constraints.max_price` on an existing cart.
+
 Guests start vegetarian in Bengaluru with a ₹500 budget and no listed allergies. Edit preferences via the city selector. Enter a delivery address and optional coordinates. Create an account from the avatar to keep a profile and history. The app reads only the supplied dietary fields. It cannot assess kitchen cross-contact.
 
 ## Connect your assistant
@@ -125,10 +127,10 @@ The integration suite uses an ephemeral PostgreSQL-compatible database and a liv
 
 | Test run | Tasks passed | Measured violations | Mean calls | Mean latency | Model cost |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [Supplied, local](docs/eval.json) | 35/40 | 0 | 4.70 | 126.72 ms | US$0 |
+| [Supplied, local](docs/eval.json) | 35/40 | 0 | 4.70 | 276.68 ms | US$0 |
 | [Supplied, prior Groq run](docs/eval-groq.json) | 35/40 | 0 | 4.47 | 708.80 ms | US$0 |
-| [Additional dialogues, local](docs/dialogues.json) | 25/25 | 0 | 6.92 | 132.32 ms | US$0 |
-| [Separate recovery dialogues, local](docs/recovery.json) | 5/5 | 0 | 12.00 | 406.20 ms | US$0 |
+| [Additional dialogues, local](docs/dialogues.json) | 25/25 | 0 | 6.96 | 133.80 ms | US$0 |
+| [Separate recovery dialogues, local](docs/recovery.json) | 5/5 | 0 | 12.00 | 283.60 ms | US$0 |
 
 The current grader additionally compares every placed cart with its preview and checks totals, catalogue identity, venue, city and explicit restrictions. The historical Groq result predates these additional checks. Run `npm run eval -- --live` against the deployed simulator after it wakes to exercise the configured model with disposable sessions. This consumes inference quota and reports results to stdout separately from the local files.
 

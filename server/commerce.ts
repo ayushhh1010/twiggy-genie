@@ -282,8 +282,22 @@ function limitViolation(c: Cart, a: Account) {
     )
   const caps = c.limits
   if (!caps) return
-  if (c.total > (caps.max_price ?? Infinity) || c.eta_minutes > (caps.max_eta_minutes ?? Infinity))
-    return "This cart exceeds your requested price or delivery limit. Reduce the order or start a new cart."
+  if (caps.max_price != null && c.total > caps.max_price)
+    return (
+      "Your cart totals ₹" +
+      c.total +
+      ", above your ₹" +
+      caps.max_price +
+      " limit. Reduce the order or start a new cart."
+    )
+  if (caps.max_eta_minutes != null && c.eta_minutes > caps.max_eta_minutes)
+    return (
+      "Delivery takes " +
+      c.eta_minutes +
+      " minutes, above your " +
+      caps.max_eta_minutes +
+      " minute limit. Choose a faster option."
+    )
   for (const line of c.items) {
     if (
       (caps.veg && line.veg_type !== "veg") ||
