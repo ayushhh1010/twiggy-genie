@@ -7,6 +7,7 @@ import { harness } from "../scripts/harness.ts"
 import { status } from "../server/db.ts"
 import { dishes, restaurants, conflict, travel, type Profile } from "../server/catalog.ts"
 import { specs } from "../server/commerce.ts"
+import { restrictions } from "../server/intent.ts"
 let h: Awaited<ReturnType<typeof harness>>
 const profile: Profile = { city: "Bengaluru", diet: "veg", allergens: [], budget: 5000 }
 before(async () => {
@@ -415,6 +416,86 @@ test("temporary limits survive edits, chat resets, invitations and attempts to r
   await tool(t, "add_to_cart", { dish_id, quantity: 0 })
   assert.equal((await add(t, dish_id, 2)).total, 544)
   await assert.rejects(h.request("/api/group", friend, { key, dish_id }), /404/)
+})
+test("dietary language handles inability, coordinated exclusions and unknown list entries", () => {
+  for (const message of [
+    "I cannot have dairy",
+    "I can’t eat milk products",
+    "skip dairy",
+    "I can't tolerate milk",
+    "I cannot consume dairy",
+    "I am lactose intolerant",
+    "leave out the dairy",
+    "I avoid milk",
+  ]) {
+    const rule = restrictions(message)
+    assert.deepEqual(rule.filters.exclude_allergens, ["dairy"], message)
+    assert.ok(!rule.unknownAllergy, message)
+  }
+  for (const message of [
+    "I cannot have peanuts or dairy",
+    "allergic to peanuts and milk",
+    "allergies: peanuts, milk",
+    "I am allergic to peanuts and dairy, please",
+    "no peanuts or milk",
+    "milk, peanut allergy",
+    "my allergies are peanuts and milk",
+  ]) {
+    const rule = restrictions(message)
+    assert.deepEqual(rule.filters.exclude_allergens, ["peanut", "dairy"], message)
+    assert.ok(!rule.unknownAllergy, message)
+  }
+  for (const message of [
+    "allergic to peanuts and kiwi",
+    "I have a kiwi and peanut allergy",
+    "allergies: kiwi, milk",
+    "I can't eat milk or kiwi",
+    "peanut allergy and allergic to kiwi",
+    "allergic to soy, milk, kiwi",
+  ])
+    assert.ok(restrictions(message).unknownAllergy, message)
+  assert.equal(restrictions("please order egg fried rice").filters.exclude_allergens, undefined)
+  assert.deepEqual(restrictions("egg fried rice, allergic to soy").filters.exclude_allergens, [
+    "soy",
+  ])
+  assert.deepEqual(restrictions("dairyfree").filters.exclude_allergens, ["dairy"])
+  assert.equal(restrictions("no more than 300 rupees").unknownAllergy, false)
+})
+test("natural dairy corrections revoke checkout before inference and support safe repair", async () => {
+  for (const message of ["I cannot have dairy", "I can’t eat milk products", "skip dairy"]) {
+    const t = await h.token(profile)
+    await h.chat(t, "order paneer")
+    const p = await tool(t, "preview_order")
+    const r = await h.chat(t, message)
+    assert.ok(!r.preview && r.data.cart.blocked_reason && !r.model, message)
+    await assert.rejects(place(t, p.confirmation_id))
+    await assert.rejects(tool(t, "preview_order"), /dietary/)
+    const safe = await h.chat(t, "swap the paneer for a dosa")
+    assert.ok(safe.preview && !safe.data.cart.items[0].allergens.includes("dairy"))
+  }
+})
+test("a known allergen cannot mask an unverifiable second allergy", async () => {
+  const t = await h.token(profile)
+  const message = "I am allergic to peanuts and kiwi"
+  await h.chat(t, "order paneer")
+  const pin = await tool(t, "preview_order")
+  const update = await h.chat(t, message)
+  assert.ok(update.data.cart.blocked_reason && !update.preview && !update.model)
+  await assert.rejects(place(t, pin.confirmation_id))
+  await h.request("/api/conversation", t, undefined, "DELETE")
+  await assert.rejects(tool(t, "preview_order"), /verify/)
+  for (const msg of ["yes", "yes", "order a dosa"]) {
+    const r = await h.chat(t, msg)
+    assert.ok(!r.preview && !r.data.orders.length)
+  }
+  await h.request("/api/cart", t, undefined, "DELETE")
+  const fresh = await h.chat(t, "order a dosa, " + message)
+  assert.ok(!fresh.preview && !fresh.data.cart.items.length && /verify/.test(fresh.text))
+  await assert.rejects(add(t, "D0001"), /verify/)
+  const next = await h.chat(t, "order paneer")
+  assert.ok(!next.preview && !next.data.cart.items.length)
+  await h.request("/api/conversation", t, undefined, "DELETE")
+  assert.ok((await h.chat(t, "order a dosa")).preview)
 })
 test("late allergy blocks new and outstanding previews across chat, MCP and shared carts", async () => {
   const t = await h.token(profile)

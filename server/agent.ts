@@ -28,7 +28,11 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
         const context = a.state.chat?.version === a.state.version ? a.state.chat : undefined
         if (!yes) {
           delete a.state.approval
-          tighten(a, safety.filters, safety.unsupported || safety.unknownAllergy)
+          tighten(
+            a,
+            safety.filters,
+            safety.unknownAllergy || (a.state.lines.length > 0 && safety.unsupported),
+          )
           a.state.chat = {
             version: a.state.version,
             filters: { ...context?.filters, ...combineLimits(context?.filters, safety.filters) },
@@ -39,6 +43,8 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
       })
       let current = await call("view_cart")
       if (current.version !== version) throw new Rule("Your cart changed. Please review it again.")
+      if (safety.unknownAllergy)
+        return current.blocked_reason ?? "I can’t verify every allergen in that request."
       async function remember(data: Omit<Context, "version"> = {}, version = current.version) {
         await db.run(async (q) => {
           const a = await account(q, id)
@@ -85,7 +91,9 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
           return "Your order has been cancelled."
         }
         if (!context?.pending)
-          return current.items.length ? review() : "Which dish would you like me to order?"
+          return current.items.length
+            ? review()
+            : (current.blocked_reason ?? "Which dish would you like me to order?")
         const result = await call("place_order", { confirmation_id: context.pending })
         if (result.second_confirmation_required) {
           await remember({ pending: result.confirmation_id })
@@ -167,6 +175,7 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
         await remember({ cancel: o.order_id })
         return "Cancel #" + o.reference + " · " + lines(o.cart) + " for ₹" + o.cart.total + "?"
       }
+      if (!current.items.length && current.blocked_reason) return current.blocked_reason
       if (/review|preview|checkout|check out|place (?:my |the )?order|show (?:my )?cart/.test(s))
         return review(context?.filters)
       async function offerChange(

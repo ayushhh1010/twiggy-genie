@@ -26,6 +26,7 @@ function normalize(text: string) {
     .toLowerCase()
     .trim()
     .replace(/[’‘]/g, "'")
+    .replace(/\b(peanut|nut|soy|gluten|egg|dairy|milk|lactose|shellfish)free\b/g, "$1-free")
     .replace(/(\d),(\d{3})/g, "$1$2")
     .replace(/biryanis/g, "biryani")
     .replace(/dosas/g, "dosa")
@@ -46,6 +47,74 @@ function normalize(text: string) {
     .replace(/\b(?:rupees?|inr|rs)\b\.?/g, "₹")
     .replace(/bangalore/g, "bengaluru")
   return s
+}
+
+const allergyNames: Record<(typeof allergens)[number], string> = {
+  peanut: "peanuts?|groundnuts?|moongfali",
+  tree_nut: "tree[-_ ]?nuts?|almonds?|cashews?|walnuts?|pistachios?|hazelnuts?",
+  dairy: "dairy|milk|lactose",
+  gluten: "gluten|wheat",
+  egg: "eggs?",
+  soy: "soya?|soybeans?",
+  shellfish: "shellfish|prawns?|shrimps?|crabs?",
+}
+const allergyCue =
+  /\b(?:allergic|allergies|allergy|intolerant|intolerance|sensitive|sensitivity)(?:\s+to)?\b|\b(?:can(?:not|'t|t| not)|must(?:n't| not)|should(?:n't| not)|don'?t|do not)\s+(?:have|eat|consume|tolerate|drink|take|digest)\b/
+const exclusionCue =
+  /\b(?:no(?! more than)|without|bina|avoid|skip|omit|leave out|free from|exclude|don'?t want)\b/
+
+// Validate every member of an explicit allergy list. A supported term anywhere
+// in the sentence is not evidence that the entire list can be checked.
+function dietaryExclusions(s: string) {
+  const avoid = new Set<(typeof allergens)[number]>()
+  let masked = s.replaceAll("@", " ")
+  for (const a of allergens) {
+    const name = new RegExp("\\b(?:" + allergyNames[a] + ")\\b", "g")
+    for (const match of s.matchAll(name)) {
+      const before = s.slice(0, match.index)
+      const after = s.slice(match.index + match[0].length)
+      if (
+        allergyCue.test(before) ||
+        /^[^.!?;]*?\b(?:allerg(?:y|ies)|intoleran(?:ce|t)|sensitivity)\b(?!\s+(?:to|are|is)\b)/.test(
+          after,
+        ) ||
+        exclusionCue.test(before) ||
+        /^[- ]?(?:free|nahi)\b/.test(after)
+      )
+        avoid.add(a)
+    }
+    masked = masked.replace(name, "@")
+  }
+  if (/\bnuts?\b/.test(s)) {
+    avoid.add("tree_nut")
+    avoid.add("peanut")
+    masked = masked.replace(/\bnuts?\b/g, "@")
+  }
+  masked = masked.replace(/@\s+(?:products?|ingredients?)\b/g, "@")
+  let unknown = /\ballerg/.test(s) && !avoid.size
+  for (const clause of masked.split(/[.!?;\n]/)) {
+    for (const cue of clause.matchAll(new RegExp(allergyCue, "g"))) {
+      const before = clause.slice(0, cue.index).trim()
+      const after = clause.slice(cue.index + cue[0].length).trim()
+      // Suffix form, e.g. "a kiwi and peanut allergy".
+      if (/@$/.test(before) && !/\bto$/.test(cue[0])) {
+        if (/[a-z]+\s*(?:,|\band\b|\bor\b|&|\/)\s*@(?:[\s,@/&]|and|or)*$/.test(before))
+          unknown = true
+        if (!after || /^(?:please|thanks|and allergic|,?\s*(?:order|find|show))\b/.test(after))
+          continue
+      }
+      const list = after
+        .replace(
+          /^(?:(?:are|is)\b\s*)?(?:[:=-]\s*)?(?:any |the |anything containing |foods? with )?/,
+          "",
+        )
+        .split(
+          /(?:,|\band\b)?\s*\b(?:please|thanks|order|find|show|suggest|recommend|under|within|i|i'm|my|budget|allergic)\b/,
+        )[0]
+      if (!list.includes("@") || list.replace(/@|[\s,+/&]|(?:and|or|also)\b/g, "")) unknown = true
+    }
+  }
+  return { avoid: allergens.filter((a) => avoid.has(a)), unknown }
 }
 
 // Extract safety constraints even when the rest of the utterance is unsupported.
@@ -72,31 +141,12 @@ export function restrictions(text: string) {
   else if (/eggetarian/.test(s)) filters.diet = "eggetarian"
   else if (!/non.?veg/.test(s) && /\b(veg|vegetarian|pure veg|shakahari|vegan)\b/.test(s))
     filters.veg = true
-  const avoid = allergens.filter((a) => {
-    const term = {
-      peanut: "peanut|groundnut|moongfali",
-      tree_nut: "tree.?nut|almond|cashew",
-      dairy: "dairy|milk|lactose",
-      gluten: "gluten|wheat",
-      egg: "egg",
-      soy: "soy",
-      shellfish: "shellfish|prawn|shrimp|crab",
-    }[a]
-    return new RegExp(
-      "(?:no |without |bina |avoid |allerg|free from |exclude |don't want ).{0,35}(?:" +
-        term +
-        ")|(?:" +
-        term +
-        ")s?[- ]?(?:free|allerg|nahi)",
-    ).test(s)
-  })
-  if (/\bnuts?\b/.test(s)) avoid.push("tree_nut", "peanut")
-  if (avoid.length) filters.exclude_allergens = [...new Set(avoid)]
+  const { avoid, unknown: unknownAllergy } = dietaryExclusions(s)
+  if (avoid.length) filters.exclude_allergens = avoid
   const unsupported =
     /\b(vegan|veganism|halal|kosher|sugar.free|diabetic|lactose intolerance|sesame|mustard|celery|lupin|sulphite)\b/.test(
       s,
     )
-  const unknownAllergy = /allerg/.test(s) && !avoid.length
   return { s, filters, unsupported, unknownAllergy }
 }
 export function parse(text: string) {
@@ -129,7 +179,10 @@ export function parse(text: string) {
     throw new Rule("I couldn’t find " + specified[1] + ". Which restaurant should I look for?")
   const food = s
     .replace(restaurant?.name.toLowerCase() ?? "", "")
-    .replace(/(?:no|without|avoid|bina) (?:egg|prawn|crab)s?|egg[- ]?free/g, "")
+    .replace(
+      /(?:no|without|avoid|bina|skip|omit|exclude|leave out) (?:egg|prawn|crab)s?|egg[- ]?free/g,
+      "",
+    )
     .replace(/eggetarian/g, "")
   const cuisine =
     cuisines.find((c) => food.includes(c)) ??

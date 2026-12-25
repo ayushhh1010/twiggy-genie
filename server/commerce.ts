@@ -256,7 +256,14 @@ export function invalidate(a: Account) {
 }
 // Commit limits separately so a failed edit cannot roll back a safety correction.
 export function tighten(a: Account, next: Limits, unverified = false) {
-  if (!a.state.lines.length) return false
+  if (!a.state.lines.length) {
+    // Even a first-turn allergy disclosure must survive a follow-up or direct
+    // MCP add. Starting a new chat with an empty cart resets this hold.
+    if (!unverified || a.state.unverifiedDiet) return false
+    invalidate(a)
+    a.state.unverifiedDiet = true
+    return true
+  }
   const limits = combineLimits(a.state.limits, next)
   if (isDeepStrictEqual(limits, a.state.limits ?? {}) && (!unverified || a.state.unverifiedDiet))
     return false
@@ -267,7 +274,11 @@ export function tighten(a: Account, next: Limits, unverified = false) {
 }
 function limitViolation(c: Cart, a: Account) {
   if (a.state.unverifiedDiet)
-    return "I can’t verify this dietary requirement. Clear this cart before starting a different request."
+    return (
+      "I can’t verify every dietary requirement from this menu. " +
+      (c.items.length ? "Clear this cart" : "Start a new chat") +
+      " for a different request."
+    )
   const caps = c.limits
   if (!caps) return
   if (c.total > (caps.max_price ?? Infinity) || c.eta_minutes > (caps.max_eta_minutes ?? Infinity))

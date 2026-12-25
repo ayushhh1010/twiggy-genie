@@ -34,6 +34,8 @@ The single `twiggy` scope grants the eight MCP tools. Codes last 90 seconds. Acc
 
 ## Why checkout lives in code
 
+Genie checks allergy disclosures before inference, including phrases such as “I can’t eat milk products”. It checks every entry in an explicit allergy list. If an entry cannot be mapped to menu metadata, the server blocks the cart even if another entry is recognized. With an empty cart, New chat starts a different request. With items present, the hold survives New chat until the user clears the cart. These rules cover the supported vocabulary and declared allergens. They cannot establish kitchen cross-contact safety.
+
 Before planning a non-affirmative turn, Genie revokes either stage of pending approval and saves tighter limits against an existing cart. This transaction survives a failed edit or model call. External assistants can relay a decline or new limits through `add_to_cart` in `restrict` mode. Cart-specific corrections leave the saved profile unchanged.
 
 If the current lines conflict with new limits, `blocked_reason` explains why preview, placement and group additions are paused. The user can reduce quantities, remove lines or select a compliant replacement. An unverifiable dietary requirement blocks checkout until the cart is cleared. Saying yes to a cheaper alternative starts a search. Choosing a replacement requires a selection, a new preview and separate confirmation.

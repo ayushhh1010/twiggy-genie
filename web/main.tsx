@@ -198,11 +198,17 @@ function App() {
         <div className="empty">
           {art("bag")}
           <strong>Your cart is empty</strong>
-          <p>
-            Tell Genie what you’re craving
-            <br />
-            to get started.
-          </p>
+          {cart.blocked_reason ? (
+            <p role="alert" className="error">
+              {cart.blocked_reason}
+            </p>
+          ) : (
+            <p>
+              Tell Genie what you’re craving
+              <br />
+              to get started.
+            </p>
+          )}
         </div>
       ) : (
         <div className="cartItems">
