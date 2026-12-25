@@ -1,4 +1,4 @@
-import { dishes, restaurants, allergens, type Filters, Rule } from "./catalog.ts"
+import { dishes, restaurants, allergens, type Filters, Rule, spicyLevel } from "./catalog.ts"
 
 const quantities: Record<string, number> = {
   one: 1,
@@ -164,7 +164,7 @@ export function parse(text: string) {
   const mild =
     /mild|not spicy|less spicy|no spice|kam teekha|non.spicy|not too spicy|not hot|no heat/.test(s)
   if (mild) filters.max_spice = 2
-  else if (/spicy|hot and|teekha|teekhi|t[i]+kha|masaledar/.test(s)) filters.min_spice = 4
+  else if (/spicy|hot and|teekha|teekhi|t[i]+kha|masaledar/.test(s)) filters.min_spice = spicyLevel
   if (unknownAllergy)
     throw new Rule(
       "Which allergen should I exclude? I can check peanut, tree nut, dairy, soy, egg, gluten and shellfish.",

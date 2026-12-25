@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from "node:util"
 import { z } from "zod"
 import {
   conflict,
+  preferenceFilters,
   filters,
   travel,
   Rule,
@@ -144,17 +145,17 @@ export const specs = {
   search_restaurants: [
     searchIn,
     searchOut,
-    "Find open restaurants and matching dishes in the delivery city. Prices are INR. Dietary restrictions always apply.",
+    "Find eligible restaurants and dishes in the user's city. For a broad request omit query and cuisine. Spicy means min_spice=4. Each best_match is a dish satisfying all supplied filters. Use best_match.id as dish_id and its own price and eta_minutes for the dish.",
   ],
   get_menu: [
     menuIn,
     menuOut,
-    "List eligible dishes with ETA, allergens and spice, including menus of closed venues.",
+    "Check a restaurant's menu with the same filters as search_restaurants, including min_spice=4 for spicy. Omit query unless a dish was named. Each dish has its own ETA, price and declared allergens. Closed venues cannot take orders.",
   ],
   add_to_cart: [
     edit,
     cartSchema,
-    "Add, set quantity, remove (quantity 0) or replace a line in the user's single-restaurant cart. Mode restrict records revised limits or a decline without editing lines. Resets confirmations.",
+    "Add a dish by dish_id, set quantity, remove (quantity 0) or replace a line. Include the requested diet, allergen, price, spice and ETA filters in constraints. Mode restrict records revised limits or a decline without editing lines. Resets confirmations.",
   ],
   view_cart: [empty, cartSchema, "See the current cart, total and default budget."],
   preview_order: [
@@ -296,6 +297,7 @@ function limitViolation(c: Cart, a: Account) {
   }
 }
 export async function change(q: Query, a: Account, f: z.infer<typeof edit>) {
+  if (f.constraints) f = { ...f, constraints: preferenceFilters(f.constraints) }
   if (f.version !== undefined && f.version !== a.state.version)
     throw new Rule("Cart changed. Refresh and retry.", 409)
   const extras = f.additional_items ?? []

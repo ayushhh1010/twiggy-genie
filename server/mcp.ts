@@ -8,8 +8,8 @@ import { invoke, specs, type Tool, type Output } from "./commerce.ts"
 import { Rule } from "./catalog.ts"
 import type { DB } from "./db.ts"
 
-function server(db: DB, user: string) {
-  const mcp = new McpServer({ name: "twiggy-commerce", version: "1.1.0" })
+function server(db: DB, user: string, remoteClient = false) {
+  const mcp = new McpServer({ name: "twiggy-commerce", version: "1.2.0" })
   for (const name of Object.keys(specs) as Tool[]) {
     const [inputSchema, outputSchema, description] = specs[name]
     mcp.registerTool(
@@ -30,6 +30,17 @@ function server(db: DB, user: string) {
       async (args: unknown) => {
         try {
           const result = await invoke(db, user, name, args)
+          // Count remote catalogue results without collecting user IDs, query text,
+          // location, dietary restrictions, order data or credentials.
+          if (remoteClient && (name === "search_restaurants" || name === "get_menu")) {
+            const count =
+              "restaurants" in result
+                ? result.restaurants.length
+                : "dishes" in result
+                  ? result.dishes.length
+                  : undefined
+            console.info(JSON.stringify({ event: "mcp.catalogue", tool: name, count }))
+          }
           return {
             content: [{ type: "text" as const, text: JSON.stringify(result) }],
             structuredContent: result,
@@ -58,7 +69,7 @@ function server(db: DB, user: string) {
   return mcp
 }
 export async function remote(db: DB, id: string, req: Request, res: Response) {
-  const mcp = server(db, id)
+  const mcp = server(db, id, true)
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

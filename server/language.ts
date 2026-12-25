@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { allergens, type Filters } from "./catalog.ts"
+import { allergens, type Filters, spicyLevel } from "./catalog.ts"
 import type { Emit } from "./mcp.ts"
 import type { Cart } from "./commerce.ts"
 
@@ -129,7 +129,7 @@ export function enrich(f: Filters, p: Plan) {
     f.exclude_allergens = [...new Set([...(f.exclude_allergens ?? []), ...p.avoid])]
   if (p.diet === "veg") f.veg = true
   if (p.diet === "jain" || (!f.diet && p.diet)) f.diet = p.diet
-  if (p.heat === "spicy" && f.max_spice == null) f.min_spice ??= 4
+  if (p.heat === "spicy" && f.max_spice == null) f.min_spice ??= spicyLevel
   if (p.heat === "mild" && f.min_spice == null) f.max_spice ??= 2
   if (p.cuisine) f.cuisine ??= p.cuisine
   if (

@@ -110,20 +110,93 @@ export function conflict(d: Dish, p: Profile) {
       ? "Conflicts with your " + p.diet + " diet"
       : null
 }
+export const spicyLevel = 4
 export const filters = z.object({
-  query: z.string().trim().max(100).optional(),
-  cuisine: z.string().max(60).optional(),
-  veg: z.boolean().optional(),
+  query: z
+    .string()
+    .trim()
+    .max(100)
+    .optional()
+    .describe(
+      "Optional name or ID such as dosa or D0001. Omit for broad requests such as something spicy. Use the separate preference filters.",
+    ),
+  cuisine: z
+    .string()
+    .max(60)
+    .optional()
+    .describe("Named cuisine such as South Indian. Omit if unspecified."),
+  veg: z.boolean().optional().describe("True for vegetarian dishes only, excluding eggs."),
   diet: diet.optional(),
-  exclude_allergens: allergies.optional(),
+  exclude_allergens: allergies
+    .optional()
+    .describe(
+      "Exclude dishes declaring ANY of these allergens. Use peanut for peanuts and dairy for milk.",
+    ),
   min_rating: rating.optional().describe("Minimum restaurant rating"),
   min_price: z.int().nonnegative().optional(),
-  max_price: z.int().nonnegative().optional(),
-  max_eta_minutes: z.int().nonnegative().optional(),
-  min_spice: z.int().min(0).max(5).optional(),
-  max_spice: z.int().min(0).max(5).optional(),
+  max_price: z
+    .int()
+    .nonnegative()
+    .optional()
+    .describe(
+      "Inclusive INR ceiling per dish in search, full total for the cart. Under ₹300 means 299.",
+    ),
+  max_eta_minutes: z
+    .int()
+    .nonnegative()
+    .optional()
+    .describe("Inclusive delivery time in minutes, including preparation and travel."),
+  min_spice: z
+    .int()
+    .min(0)
+    .max(5)
+    .optional()
+    .describe(
+      "Spicy means 4 or higher on Twiggy's 0–5 scale. Use 4 for spicy, 5 for extra spicy. Omit for no preference.",
+    ),
+  max_spice: z
+    .int()
+    .min(0)
+    .max(5)
+    .optional()
+    .describe("Inclusive spice ceiling on the same scale. Use 2 for mild."),
 })
 export type Filters = z.infer<typeof filters>
+
+// Some assistants put preferences in the literal query as well as the typed
+// fields. Consume only known modifiers. Keep dish names and unknown words
+// mandatory, and intersect every modifier with the client's original limits.
+export function preferenceFilters<T extends Filters>(input: T): T {
+  if (!input.query) return input
+  const f = { ...input }
+  let q = input.query.toLowerCase()
+  const mild = /\b(?:mild|not[- ](?:too )?spicy|non[- ]?spicy|less spicy)\b/g
+  const hot = /\b(?:(?:extra|very) )?spicy\b/g
+  const veg = /\b(?:vegetarian|veg)\b/g
+  q = q
+    .replace(mild, () => {
+      f.max_spice = Math.min(f.max_spice ?? 5, 2)
+      return " "
+    })
+    .replace(hot, (word) => {
+      f.min_spice = Math.max(f.min_spice ?? 0, word.startsWith("extra") ? 5 : spicyLevel)
+      return " "
+    })
+  if (!/\bnon[- ]?veg/.test(q)) {
+    q = q.replace(veg, () => {
+      f.veg = true
+      return " "
+    })
+  }
+  if (q === input.query.toLowerCase()) return input
+  f.query =
+    q
+      .replace(/\b(?:something|food|dishes|dish|meals?|options?|a|an)\b/g, " ")
+      .replace(/[,!?]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim() || undefined
+  return f
+}
 export const searchIn = filters
   .extend({
     city: z.enum(cities).optional(),
@@ -139,7 +212,9 @@ export const searchOut = z.object({
       eta_minutes: z.int(),
       min_price: z.int(),
       matching_dishes: z.int(),
-      best_match: timed,
+      best_match: timed.describe(
+        "Eligible dish. Use this dish's id, price, spice_level, allergens and eta_minutes, not restaurant-level minimums.",
+      ),
     }),
   ),
 })
@@ -166,9 +241,18 @@ function match(r: Restaurant, p: Profile, f: Filters, items: Dish[]) {
       )
     })
     .map((d) => ({ ...d, eta_minutes: travelTime + d.prep_minutes }))
-    .sort((a, b) => b.rating - a.rating || a.price - b.price)
+    .sort((a, b) => {
+      // For an open-ended heat request surface a spicy match ahead of milder
+      // ones even if a client supplied a low floor. Keep all eligible dishes.
+      if (f.min_spice && f.max_spice == null) {
+        const hotter = Number(b.spice_level >= spicyLevel) - Number(a.spice_level >= spicyLevel)
+        if (hotter) return hotter
+      }
+      return b.rating - a.rating || a.price - b.price
+    })
 }
 export async function search(q: Query, p: Profile, f: z.infer<typeof searchIn>) {
+  f = preferenceFilters(f)
   const results = (await inventory(q, p.city))
     .filter(
       (r) => r.city === p.city && (!f.city || r.city === f.city) && (r.is_open || f.include_closed),
@@ -194,6 +278,7 @@ export async function search(q: Query, p: Profile, f: z.infer<typeof searchIn>) 
   }
 }
 export async function menu(q: Query, p: Profile, f: z.infer<typeof menuIn>) {
+  f = preferenceFilters(f)
   const [venue] = await inventory(q, p.city, f.restaurant_id)
   if (!venue) throw new Rule("Restaurant unavailable in " + p.city, 404)
   const { menu: items, ...restaurant } = venue

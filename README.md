@@ -73,6 +73,10 @@ Diet values are `veg`, `jain`, `eggetarian` and `nonveg`. Supported allergen IDs
 
 ## Tool guide
 
+For a broad request, leave out `query` and `cuisine`. For example, a spicy vegetarian dish under ₹300 in 30 minutes without peanuts or dairy maps to `{"veg":true,"min_spice":4,"max_price":299,"max_eta_minutes":30,"exclude_allergens":["peanut","dairy"]}`. Use the same filters for the menu and pass them as `constraints` when adding the dish. Check the individual dish's ETA and price in `best_match`. Restaurant-level minimums can come from different dishes.
+
+The server also recognizes short preference queries such as “spicy vegetarian dish” and “spicy dosa”. A named food remains required and a preference can only tighten a supplied limit. For an uncapped positive spice minimum, spicy matches appear first within each menu. Remote search and menu calls log only the tool and result count under `mcp.catalogue`.
+
 All input objects are validated. Results include structured content and a JSON text representation. Errors use MCP tool errors. The same commerce operations are available over `POST /api/tools/<name>` with a JSON body.
 
 | Tool | Example arguments | Effect |
