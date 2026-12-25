@@ -219,14 +219,22 @@ export const searchOut = z.object({
   ),
 })
 export const menuOut = z.object({ restaurant, dishes: z.array(timed) })
+// Dish words such as "dosa" also occur in restaurant brands. In isolation
+// they must match the food. A venue phrase or its ID can still select a venue.
+const dishWords = new Set(dishes.flatMap((d) => d.name.toLowerCase().split(/\s+/)))
 function match(r: Restaurant, p: Profile, f: Filters, items: Dish[]) {
   const travelTime = travel(r, p)
-  const words = (f.query ?? "").toLowerCase().split(/\s+/)
+  const query = (f.query ?? "").toLowerCase()
+  const words = query.split(/\s+/)
+  const venue = [r.name, r.id, r.cuisine].join(" ").toLowerCase()
+  const venuePhrase = words.length > 1 && r.name.toLowerCase().includes(query)
   return items
     .filter((d) => {
-      const haystack = [r.name, r.id, r.cuisine, d.name, d.id].join(" ").toLowerCase()
+      const food = [d.name, d.id].join(" ").toLowerCase()
       return (
-        words.every((w) => haystack.includes(w)) &&
+        words.every(
+          (w) => food.includes(w) || ((venuePhrase || !dishWords.has(w)) && venue.includes(w)),
+        ) &&
         r.cuisine.toLowerCase().includes((f.cuisine ?? "").toLowerCase()) &&
         r.rating >= (f.min_rating ?? 0) &&
         !conflict(d, p) &&

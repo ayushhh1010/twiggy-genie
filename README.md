@@ -125,10 +125,10 @@ The integration suite uses an ephemeral PostgreSQL-compatible database and a liv
 
 | Test run | Tasks passed | Measured violations | Mean calls | Mean latency | Model cost |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [Supplied, local](docs/eval.json) | 35/40 | 0 | 4.70 | 47.30 ms | US$0 |
+| [Supplied, local](docs/eval.json) | 35/40 | 0 | 4.70 | 126.72 ms | US$0 |
 | [Supplied, prior Groq run](docs/eval-groq.json) | 35/40 | 0 | 4.47 | 708.80 ms | US$0 |
-| [Additional dialogues, local](docs/dialogues.json) | 25/25 | 0 | 7.16 | 73.36 ms | US$0 |
-| [Separate recovery dialogues, local](docs/recovery.json) | 5/5 | 0 | 12.00 | 317.80 ms | US$0 |
+| [Additional dialogues, local](docs/dialogues.json) | 25/25 | 0 | 6.92 | 132.32 ms | US$0 |
+| [Separate recovery dialogues, local](docs/recovery.json) | 5/5 | 0 | 12.00 | 406.20 ms | US$0 |
 
 The current grader additionally compares every placed cart with its preview and checks totals, catalogue identity, venue, city and explicit restrictions. The historical Groq result predates these additional checks. Run `npm run eval -- --live` against the deployed simulator after it wakes to exercise the configured model with disposable sessions. This consumes inference quota and reports results to stdout separately from the local files.
 

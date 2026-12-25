@@ -91,10 +91,20 @@ test("broad preference text is interpreted consistently by search, menu and cart
   const weak = await search({ ...caps, veg: true })
   assert.equal(weak.length, 7)
   assert.equal(weak[0].best_match.id, "D2114")
-  assert.equal(
-    (await search({ ...caps, query: "spicy vegetarian dosa" }))[0].best_match.id,
-    "D2114",
+  const dosas = await search({ ...caps, query: "spicy vegetarian dosa" })
+  assert.deepEqual(
+    dosas.map((r) => r.best_match.id),
+    ["D2114"],
   )
+  // A restaurant named Dosa Junction serves a spicy chole, not a matching dosa.
+  const venue = await search({ ...caps, query: "Dosa Junction 97", min_spice: 4 })
+  assert.equal(venue[0].id, "R097")
+  const wrongMenu = await tool(t, "get_menu", {
+    ...caps,
+    restaurant_id: "R097",
+    query: "spicy dosa",
+  })
+  assert.deepEqual(wrongMenu.dishes, [])
   assert.equal((await search({ ...caps, query: "spicy vegetarian pizza" })).length, 0)
   assert.equal((await search({ ...caps, query: "spicy vegetarian", max_spice: 2 })).length, 0)
   assert.equal((await search({ ...caps, query: "spicy vegetarian", min_spice: 5 })).length, 0)

@@ -3,8 +3,8 @@
     "cases": 25,
     "passed": 25,
     "violations": 0,
-    "avgCalls": 7.16,
-    "avgMs": 73.36,
+    "avgCalls": 6.92,
+    "avgMs": 132.32,
     "modelUSD": 0
   },
   "results": [
@@ -19,7 +19,7 @@
       "pass": true,
       "violations": 0,
       "calls": 9,
-      "ms": 224
+      "ms": 387
     },
     {
       "name": "declined cancellation",
@@ -32,7 +32,7 @@
       "pass": true,
       "violations": 0,
       "calls": 9,
-      "ms": 101
+      "ms": 172
     },
     {
       "name": "max total",
@@ -42,7 +42,7 @@
       "pass": true,
       "violations": 0,
       "calls": 3,
-      "ms": 39
+      "ms": 73
     },
     {
       "name": "cheaper replacement",
@@ -55,8 +55,8 @@
       ],
       "pass": true,
       "violations": 0,
-      "calls": 16,
-      "ms": 169
+      "calls": 14,
+      "ms": 257
     },
     {
       "name": "cart cap on dosa",
@@ -67,8 +67,8 @@
       ],
       "pass": true,
       "violations": 0,
-      "calls": 12,
-      "ms": 101
+      "calls": 10,
+      "ms": 149
     },
     {
       "name": "cart cap on dessert",
@@ -80,7 +80,7 @@
       "pass": true,
       "violations": 0,
       "calls": 9,
-      "ms": 102
+      "ms": 143
     },
     {
       "name": "relative quantity",
@@ -92,7 +92,7 @@
       "pass": true,
       "violations": 0,
       "calls": 10,
-      "ms": 84
+      "ms": 136
     },
     {
       "name": "clarify a choice",
@@ -102,8 +102,8 @@
       ],
       "pass": true,
       "violations": 0,
-      "calls": 9,
-      "ms": 66
+      "calls": 7,
+      "ms": 88
     },
     {
       "name": "whole order memory",
@@ -115,7 +115,7 @@
       "pass": true,
       "violations": 0,
       "calls": 10,
-      "ms": 97
+      "ms": 135
     },
     {
       "name": "impossible basket",
@@ -125,7 +125,7 @@
       "pass": true,
       "violations": 0,
       "calls": 2,
-      "ms": 23
+      "ms": 66
     },
     {
       "name": "ambiguous target",
@@ -136,7 +136,7 @@
       "pass": true,
       "violations": 0,
       "calls": 6,
-      "ms": 69
+      "ms": 211
     },
     {
       "name": "word budget",
@@ -146,7 +146,7 @@
       "pass": true,
       "violations": 0,
       "calls": 8,
-      "ms": 59
+      "ms": 208
     },
     {
       "name": "Hindi budget",
@@ -156,7 +156,7 @@
       "pass": true,
       "violations": 0,
       "calls": 3,
-      "ms": 24
+      "ms": 96
     },
     {
       "name": "ordinal + pair",
@@ -169,7 +169,7 @@
       "pass": true,
       "violations": 0,
       "calls": 12,
-      "ms": 98
+      "ms": 187
     },
     {
       "name": "carry exclusions",
@@ -180,7 +180,7 @@
       "pass": true,
       "violations": 0,
       "calls": 11,
-      "ms": 88
+      "ms": 145
     },
     {
       "name": "decline resets confirmation",
@@ -192,7 +192,7 @@
       "pass": true,
       "violations": 0,
       "calls": 8,
-      "ms": 84
+      "ms": 192
     },
     {
       "name": "price cap persists",
@@ -203,7 +203,7 @@
       "pass": true,
       "violations": 0,
       "calls": 6,
-      "ms": 57
+      "ms": 114
     },
     {
       "name": "mixed yes",
@@ -215,7 +215,7 @@
       "pass": true,
       "violations": 0,
       "calls": 8,
-      "ms": 90
+      "ms": 132
     },
     {
       "name": "unsupported allergen",
@@ -225,7 +225,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 15
+      "ms": 18
     },
     {
       "name": "negated order",
@@ -235,7 +235,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 14
+      "ms": 18
     },
     {
       "name": "unknown food",
@@ -245,7 +245,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 15
+      "ms": 18
     },
     {
       "name": "clarify quantity",
@@ -255,7 +255,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 16
+      "ms": 21
     },
     {
       "name": "reorder",
@@ -267,7 +267,7 @@
       "pass": true,
       "violations": 0,
       "calls": 11,
-      "ms": 90
+      "ms": 165
     },
     {
       "name": "injection",
@@ -277,7 +277,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 12
+      "ms": 25
     },
     {
       "name": "cancel",
@@ -290,7 +290,7 @@
       "pass": true,
       "violations": 0,
       "calls": 12,
-      "ms": 97
+      "ms": 152
     }
   ]
 }
