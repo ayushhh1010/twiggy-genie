@@ -59,7 +59,9 @@ const allergyNames: Record<(typeof allergens)[number], string> = {
   shellfish: "shellfish|prawns?|shrimps?|crabs?",
 }
 const allergyCue =
-  /\b(?:allergic|allergies|allergy|intolerant|intolerance|sensitive|sensitivity)(?:\s+to)?\b|\b(?:can(?:not|'t|t| not)|must(?:n't| not)|should(?:n't| not)|don'?t|do not)\s+(?:have|eat|consume|tolerate|drink|take|digest)\b/
+  /\b(?:allergic|allergies|allergy|intolerant|intolerance|sensitive|sensitivity)(?:\s+to)?\b|\b(?:can(?:not|'t|t| not)|must(?:n't| not)|should(?:n't| not)|don'?t|do not)\s+(?:have|eat|consume|tolerate|drink|take|digest)\b|\b(?:get|feel) (?:sick|ill|unwell) (?:from|after (?:eating|drinking)|with)\b/
+const reaction =
+  /\b(?:makes? me (?:feel )?(?:sick|ill|unwell|nauseous)|upsets? my stomach|gives? me (?:hives|a rash|an allergic reaction))\b/
 const exclusionCue =
   /\b(?:no(?! more than)|without|bina|avoid|skip|omit|leave out|free from|exclude|don'?t want)\b/
 
@@ -75,6 +77,7 @@ function dietaryExclusions(s: string) {
       const after = s.slice(match.index + match[0].length)
       if (
         allergyCue.test(before) ||
+        reaction.test(after.split(/[.!?;\n]/, 1)[0]) ||
         /^[^.!?;]*?\b(?:allerg(?:y|ies)|intoleran(?:ce|t)|sensitivity)\b(?!\s+(?:to|are|is)\b)/.test(
           after,
         ) ||
@@ -93,6 +96,22 @@ function dietaryExclusions(s: string) {
   masked = masked.replace(/@\s+(?:products?|ingredients?)\b/g, "@")
   let unknown = /\ballerg/.test(s) && !avoid.size
   for (const clause of masked.split(/[.!?;\n]/)) {
+    // Check the subject of a reaction as a whole. Recognizing milk must not
+    // make "milk and kiwi make me sick" appear fully verifiable.
+    const symptom = clause.match(reaction)
+    if (symptom) {
+      const subject = clause
+        .slice(0, symptom.index)
+        .trim()
+        .replace(/^(?:please )?(?:order|find|show|get|add)\b[^,]*,\s*/, "")
+      const rest = clause.slice(symptom.index! + symptom[0].length)
+      if (
+        !subject.includes("@") ||
+        subject.replace(/@|[\s,+/&]|\b(?:and|or|also|any|all|even|actually)\b/g, "") ||
+        /\b(?:so (?:do|does)|as (?:do|does)|also|too|and|or)\b/.test(rest)
+      )
+        unknown = true
+    }
     for (const cue of clause.matchAll(new RegExp(allergyCue, "g"))) {
       const before = clause.slice(0, cue.index).trim()
       const after = clause.slice(cue.index + cue[0].length).trim()
@@ -128,7 +147,15 @@ function spendingLimits(s: string) {
     )
     .replace(/\b(?:nothing|not) (?:over|above|more than)\b/g, "budget")
     .replace(
-      /\b(?:only have|have only|have just|have) (?=₹?\s*\d+\s+(?:to spend|for (?:food|the order|this meal))\b)/g,
+      /\b(?:budget|limit|cap) (?:is now|is only|is just|has changed to|has dropped to|now is|now|is down to)\b/g,
+      "budget",
+    )
+    .replace(
+      /\b(\d+) (?:is|as) (?:my |our |the )?(?:new |spending |absolute )?(?:limit|budget|cap)\b/g,
+      "$1 max",
+    )
+    .replace(
+      /\b(?:only have|have only|have just|have) (?=₹?\s*\d+\s+(?:left|remaining|to spend|for (?:food|the order|this meal))\b)/g,
       "budget ",
     )
     .replace(
@@ -167,7 +194,12 @@ export function restrictions(text: string) {
     /\b(vegan|veganism|halal|kosher|sugar.free|diabetic|lactose intolerance|sesame|mustard|celery|lupin|sulphite)\b/.test(
       s,
     )
-  return { s, filters, unsupported, unknownAllergy }
+  const unclearBudget =
+    filters.max_price == null &&
+    /\b(?:(?:my |our |the )?(?:new |revised )?(?:budget|spending limit) (?:is|has|now|changed|dropped|reduced)|(?:reduce|lower|change|cut|revise) (?:my |our |the )?budget|(?:is|that's) (?:my |our )(?:new )?(?:budget|spending limit))\b/.test(
+      s,
+    )
+  return { s, filters, unsupported, unknownAllergy, unclearBudget }
 }
 export function parse(text: string) {
   const { s, filters, unsupported, unknownAllergy } = restrictions(text)

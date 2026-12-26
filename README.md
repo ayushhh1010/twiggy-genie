@@ -10,6 +10,26 @@ Order simulated food through Genie or any Streamable HTTP MCP client that suppor
 
 [Architecture and trade-offs](ARCHITECTURE.md) · [Per-intent results](docs/eval.json) · [Original dataset guide](data/twiggy_genie_v1/README.md)
 
+## Test logins and reviewer access
+
+* **Guest demo.** Open the [live app](https://twiggy-genie-e4vo.onrender.com/) in a fresh private window. No login is required. Wait for the empty cart and Bengaluru profile. All placements, cancellations and delivery updates are simulated.
+* **Sign-up and login test.** Click the avatar, choose **Create account**, enter a unique test email such as `review-<random-id>@example.test` and a fresh password of at least 10 characters. Use fictional delivery details. Sign out and sign back in with those credentials. Use a second private browser profile and a distinct test account to check isolation. Each signup has its own cart. There is no shared password or pre-seeded login.
+* **Automated MCP tests.** [Mint a test token](#get-a-test-token) for a new profile. This account is separate from the browser guest. Use OAuth with a registered test account to share state between an assistant and the web UI. Never put tokens in a public URL or issue.
+
+## Feature status
+
+| Area | Status | What to check |
+| --- | --- | --- |
+| Accounts and commerce | Implemented | Profiles, six-city seed, filters, distance-based estimates, single-restaurant carts and simulated order history |
+| Remote MCP | Implemented | Eight typed tools on `/mcp`, bearer tokens, OAuth, five-minute single-use previews and a second approval above ₹2,000 |
+| Genie chat | Implemented | Streaming text, expandable tool calls, live cart, clarification, quantity changes, swaps, explicit approval and cancellation |
+| Guardrails | Implemented for supported inputs | Profile and cart restrictions are enforced on the server. Natural language is open-ended. Check the interpreted limits and listed ingredients. |
+| Memory and tracking | Implemented | “My usual” previews a previous order. SSE updates order status and cart state. |
+| Group orders and Hinglish | Implemented | One-hour revocable invitations, host checkout, “do kar do” and “haan” |
+| Voice | Browser-dependent | Speech input, draft review and read-aloud. Automated tests simulate speech events. Physical microphone quality remains device-dependent. |
+| Suggestions | Time-based | India-time meal prompts. No weather integration. |
+| Evaluation and availability | Limited | Five original requests have no matching menu rows. The free host can sleep and model quotas can cause local fallback. |
+
 ## Run locally
 
 Use Node.js 22.17+ on the 22.x line and npm. The checked-in seed is ready to use. No model key, Docker daemon or database account is required.
@@ -106,6 +126,19 @@ For a later correction, call `view_cart` and use the current version and an exis
 
 Genie checks dietary corrections before contacting the model, including in local-only mode. Try “order paneer” followed by “I can’t have dairy”. A dairy-containing cart stays visible with checkout blocked until you remove or replace the conflicting items. An allergy list containing an unverified ingredient, such as “peanuts and kiwi”, blocks the entire request even when one ingredient is recognized. Clear an existing cart or use **New chat** if it is empty to begin a different request. The catalogue only describes declared allergens. It cannot establish that a kitchen is safe for a particular allergy.
 
+### Checking revised restrictions
+
+Start with an empty Bengaluru vegetarian cart and a ₹500 profile budget. Disable model sharing to exercise the local planner. Send “order paneer”, then try one correction per fresh cart.
+
+| Follow-up | Expected behavior |
+| --- | --- |
+| “My budget is now 300”, “300 is my limit” or “I only have 300 left for food” | The ₹409 cart remains visible. The ₹300 cap blocks old and new approvals. |
+| “My budget is now lower” | Checkout pauses for a rupee amount. Reply “300” to set the cap. A higher answer cannot relax a stricter existing cap. |
+| “Dairy makes me sick” | Dairy is excluded. The paneer remains blocked until removed or replaced with an eligible dish. |
+| “Kiwi and dairy make me sick” | The menu cannot verify the full list. Clear the blocked cart before starting over. |
+
+A plain “yes” cannot resolve an unclear spending limit, pick an alternative or authorize a blocked cart. After a valid change, review the new preview before confirming. These examples test the supplied catalogue and cannot establish real-world food safety.
+
 ## Voice on mobile
 
 Tap the microphone and wait for the red dot and “Listening…” before speaking. The red square stops recording and the × discards it. Review the final text in the message box and tap Send. Speech alone cannot submit an order. “Read aloud” controls replies independently. The browser handles English (India) recognition and may send audio to its speech provider. Recognition availability and accuracy depend on the browser, network and microphone. Typed input remains available.
@@ -116,6 +149,9 @@ Run `npm run build`, install the test browser with `npx playwright-core install 
 
 ```sh
 npm test
+npx playwright-core install chromium
+npm run test:cart
+npm run test:voice
 npm run eval
 npm run eval:dialogues
 npm run eval:recovery
@@ -127,10 +163,10 @@ The integration suite uses an ephemeral PostgreSQL-compatible database and a liv
 
 | Test run | Tasks passed | Measured violations | Mean calls | Mean latency | Model cost |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [Supplied, local](docs/eval.json) | 35/40 | 0 | 4.70 | 276.68 ms | US$0 |
+| [Supplied, local](docs/eval.json) | 35/40 | 0 | 4.70 | 71.17 ms | US$0 |
 | [Supplied, prior Groq run](docs/eval-groq.json) | 35/40 | 0 | 4.47 | 708.80 ms | US$0 |
-| [Additional dialogues, local](docs/dialogues.json) | 25/25 | 0 | 6.96 | 133.80 ms | US$0 |
-| [Separate recovery dialogues, local](docs/recovery.json) | 5/5 | 0 | 12.00 | 283.60 ms | US$0 |
+| [Additional dialogues, local](docs/dialogues.json) | 25/25 | 0 | 6.96 | 300.20 ms | US$0 |
+| [Separate recovery dialogues, local](docs/recovery.json) | 5/5 | Checked by assertions | 12.00 | 257.80 ms | US$0 |
 
 The current grader additionally compares every placed cart with its preview and checks totals, catalogue identity, venue, city and explicit restrictions. The historical Groq result predates these additional checks. Run `npm run eval -- --live` against the deployed simulator after it wakes to exercise the configured model with disposable sessions. This consumes inference quota and reports results to stdout separately from the local files.
 
@@ -155,6 +191,16 @@ The original profiles, prompts, expected outcomes and seed are unchanged. The ca
 The recovery script independently scans the raw menu and verifies eligibility, quantity, price, city and venue status for every offered choice. It first sends a bare “yes” and requires **no cart change or order**. Only an explicit selection followed by a separate confirmation can complete the revised order. These local scripted customers are synthetic. Prices can change if the catalogue changes.
 
 Case 5 cannot reach the high-value branch under the supplied profile. A separate positive control uses the same request with an explicitly different Mumbai profile and a ₹5,000 cap. Ten paneer biryanis cost ₹2,770. The first yes created zero orders, and the second created one. That control is excluded from both score denominators. To verify the five recovery paths and control on the deployed simulator, `npm run eval:recovery -- --live` creates disposable test sessions, forces local interpretation, places simulated orders and logs out. No model key is required.
+
+The [correction tests](tests/corrections.test.ts) exercise explicit and unclear caps, food reactions, stale confirmations and repeated approval attempts separately from the 40 supplied prompts. The [cart browser suite](scripts/cart-ui.ts) exercises readable nested constraints, mobile width, stale alerts, cross-tab updates and a second guest joining and losing access after an invitation is revoked. These checks do not change the original evaluation denominator.
+
+## AI usage log
+
+| Stage | Assistance and decisions | Verification |
+| --- | --- | --- |
+| Design and implementation | OpenAI Codex assisted with architecture, code, React UI, PostgreSQL integration, MCP tools, tests, documentation and deployment. The project owner supplied the brief, selected free hosting and approved the free-only Groq integration. | Review the commit history, [architecture](ARCHITECTURE.md) and [CI checks](.github/workflows/checks.yml). |
+| Runtime interpretation | Groq GPT-OSS 120B proposes structured intent for supported requests when sharing is enabled. Local rules handle safety corrections before inference. The model cannot issue approvals or perform checkout directly. | Local and model-backed evaluations use the same HTTP and commerce paths. |
+| Debugging and evaluation | Codex helped reproduce missed restrictions, unsuitable swaps and UI errors, add regression cases and run simulated checks via the browser, MCP Inspector, SDK and ChatGPT. The five unavailable tasks remain in the original score. | Per-case reports above and regression tests in `tests/` and `scripts/`. Real microphone performance and continuous uptime are outside these tests. |
 
 ## Deployment
 

@@ -1,6 +1,13 @@
 import { account, orders, save, type DB } from "./db.ts"
 import { withClient, type Emit } from "./mcp.ts"
-import { combineLimits, tighten, type Cart, type State } from "./commerce.ts"
+import {
+  budgetQuestion,
+  combineLimits,
+  invalidate,
+  tighten,
+  type Cart,
+  type State,
+} from "./commerce.ts"
 import { byId, conflict, Rule, type Filters } from "./catalog.ts"
 import { retrieve } from "./retrieval.ts"
 import { parse, dishesRequested, restrictions } from "./intent.ts"
@@ -33,28 +40,49 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
       const safety = restrictions(text)
       // Revoke both stages of checkout and commit explicit restrictions under
       // the account lock before parsing can fail or waiting for inference.
-      const { profile, context, version } = await db.run(async (q) => {
+      const { profile, context, version, needsBudget, answeredBudget } = await db.run(async (q) => {
         const a = await account(q, id)
         const context = a.state.chat?.version === a.state.version ? a.state.chat : undefined
+        const answeredBudget = a.state.needsBudget && /^\d{1,5}$/.test(safety.s)
         if (!yes) {
           delete a.state.approval
-          tighten(
+          if (answeredBudget) safety.filters.max_price = Number(safety.s)
+          const tightened = tighten(
             a,
             safety.filters,
             safety.unknownAllergy || (a.state.lines.length > 0 && safety.unsupported),
           )
+          // Only an explicit user amount can resolve a pending correction.
+          // Keep the hold on the cart across chat resets and external clients.
+          if (
+            a.state.lines.length &&
+            (safety.unclearBudget || (a.state.needsBudget && safety.filters.max_price != null))
+          ) {
+            if (!tightened) invalidate(a)
+            if (safety.unclearBudget) a.state.needsBudget = true
+            else delete a.state.needsBudget
+          }
           a.state.chat = {
             version: a.state.version,
             filters: { ...context?.filters, ...combineLimits(context?.filters, safety.filters) },
           }
           await save(q, a)
         }
-        return { profile: a.profile, context, version: a.state.version }
+        return {
+          profile: a.profile,
+          context,
+          version: a.state.version,
+          needsBudget: a.state.needsBudget,
+          answeredBudget,
+        }
       })
       let current = await call("view_cart")
       if (current.version !== version) throw new Rule("Your cart changed. Please review it again.")
       if (safety.unknownAllergy)
         return current.blocked_reason ?? "I can’t verify every allergen in that request."
+      if (safety.unclearBudget || (needsBudget && !/\b(?:remove|delete|take out)\b/.test(safety.s)))
+        return current.blocked_reason ?? budgetQuestion
+      if (answeredBudget) return current.blocked_reason ?? review(current.limits)
       async function remember(data: Omit<Context, "version"> = {}, version = current.version) {
         await db.run(async (q) => {
           const a = await account(q, id)
@@ -137,12 +165,17 @@ export async function turn(db: DB, id: string, text: string, emit: Emit, localOn
         /\b(?:not|never|no|don't|dont|won't|cannot|can't|mat|nahi|without|avoid|stop)\b/.test(s)
       )
         return "I’ve left your order unchanged."
+      // "300 left for food" qualifies the amount. It doesn't request a meal.
+      const orderText = s.replace(
+        /\b\d+\s*₹?\s+(?:(?:left|remaining) )?for (?:food|the order|this meal)\b/g,
+        "",
+      )
       const mealRequest =
         !!(
           f.query ||
           f.cuisine ||
           /\b(?:lunch|breakfast|dinner|meal|food|order|get me|send me|bring me|khana|le aao)\b/.test(
-            s,
+            orderText,
           )
         ) && specific
       if (/\b(track|status|where is|where’s|kahan|cancel|recent orders|order history)\b/.test(s)) {

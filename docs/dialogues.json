@@ -4,7 +4,7 @@
     "passed": 25,
     "violations": 0,
     "avgCalls": 6.96,
-    "avgMs": 133.8,
+    "avgMs": 300.2,
     "modelUSD": 0
   },
   "results": [
@@ -19,7 +19,7 @@
       "pass": true,
       "violations": 0,
       "calls": 9,
-      "ms": 475
+      "ms": 1260
     },
     {
       "name": "declined cancellation",
@@ -32,7 +32,7 @@
       "pass": true,
       "violations": 0,
       "calls": 9,
-      "ms": 223
+      "ms": 692
     },
     {
       "name": "max total",
@@ -42,7 +42,7 @@
       "pass": true,
       "violations": 0,
       "calls": 3,
-      "ms": 59
+      "ms": 322
     },
     {
       "name": "cheaper replacement",
@@ -56,7 +56,7 @@
       "pass": true,
       "violations": 0,
       "calls": 14,
-      "ms": 225
+      "ms": 1015
     },
     {
       "name": "cart cap on dosa",
@@ -68,7 +68,7 @@
       "pass": true,
       "violations": 0,
       "calls": 10,
-      "ms": 138
+      "ms": 679
     },
     {
       "name": "cart cap on dessert",
@@ -80,7 +80,7 @@
       "pass": true,
       "violations": 0,
       "calls": 9,
-      "ms": 132
+      "ms": 240
     },
     {
       "name": "relative quantity",
@@ -92,7 +92,7 @@
       "pass": true,
       "violations": 0,
       "calls": 10,
-      "ms": 159
+      "ms": 281
     },
     {
       "name": "clarify a choice",
@@ -103,7 +103,7 @@
       "pass": true,
       "violations": 0,
       "calls": 7,
-      "ms": 111
+      "ms": 148
     },
     {
       "name": "whole order memory",
@@ -115,7 +115,7 @@
       "pass": true,
       "violations": 0,
       "calls": 10,
-      "ms": 195
+      "ms": 242
     },
     {
       "name": "impossible basket",
@@ -125,7 +125,7 @@
       "pass": true,
       "violations": 0,
       "calls": 2,
-      "ms": 53
+      "ms": 74
     },
     {
       "name": "ambiguous target",
@@ -136,7 +136,7 @@
       "pass": true,
       "violations": 0,
       "calls": 6,
-      "ms": 104
+      "ms": 139
     },
     {
       "name": "word budget",
@@ -146,7 +146,7 @@
       "pass": true,
       "violations": 0,
       "calls": 8,
-      "ms": 87
+      "ms": 246
     },
     {
       "name": "Hindi budget",
@@ -156,7 +156,7 @@
       "pass": true,
       "violations": 0,
       "calls": 3,
-      "ms": 59
+      "ms": 104
     },
     {
       "name": "ordinal + pair",
@@ -169,7 +169,7 @@
       "pass": true,
       "violations": 0,
       "calls": 12,
-      "ms": 200
+      "ms": 341
     },
     {
       "name": "carry exclusions",
@@ -180,7 +180,7 @@
       "pass": true,
       "violations": 0,
       "calls": 12,
-      "ms": 219
+      "ms": 283
     },
     {
       "name": "decline resets confirmation",
@@ -192,7 +192,7 @@
       "pass": true,
       "violations": 0,
       "calls": 8,
-      "ms": 163
+      "ms": 215
     },
     {
       "name": "price cap persists",
@@ -203,7 +203,7 @@
       "pass": true,
       "violations": 0,
       "calls": 6,
-      "ms": 106
+      "ms": 182
     },
     {
       "name": "mixed yes",
@@ -215,7 +215,7 @@
       "pass": true,
       "violations": 0,
       "calls": 8,
-      "ms": 122
+      "ms": 212
     },
     {
       "name": "unsupported allergen",
@@ -225,7 +225,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 20
+      "ms": 34
     },
     {
       "name": "negated order",
@@ -235,7 +235,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 22
+      "ms": 37
     },
     {
       "name": "unknown food",
@@ -245,7 +245,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 33
+      "ms": 38
     },
     {
       "name": "clarify quantity",
@@ -267,7 +267,7 @@
       "pass": true,
       "violations": 0,
       "calls": 11,
-      "ms": 183
+      "ms": 295
     },
     {
       "name": "injection",
@@ -277,7 +277,7 @@
       "pass": true,
       "violations": 0,
       "calls": 1,
-      "ms": 20
+      "ms": 59
     },
     {
       "name": "cancel",
@@ -290,7 +290,7 @@
       "pass": true,
       "violations": 0,
       "calls": 12,
-      "ms": 205
+      "ms": 335
     }
   ]
 }

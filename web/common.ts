@@ -14,6 +14,28 @@ export type Message = {
   choices?: Choice[]
   preview?: Cart
 }
+
+// Render structured arguments without losing the parent constraint name.
+// Placement already omits its arguments on the server. Also suppress any
+// confirmation or token field that reaches a nested trace in future.
+export function traceArguments(args: object, parent = ""): string {
+  return Object.entries(args)
+    .filter(
+      ([k, v]) => v != null && !/confirmation_id|token|password|secret|authorization/i.test(k),
+    )
+    .map(([key, value]) => {
+      const path = parent
+        ? Array.isArray(args)
+          ? parent + "[" + key + "]"
+          : parent + "." + key
+        : key
+      if (Array.isArray(value) && value.every((v) => typeof v === "string"))
+        return path + " = " + value.join(", ")
+      return typeof value === "object" ? traceArguments(value, path) : path + " = " + value
+    })
+    .filter(Boolean)
+    .join(" · ")
+}
 export const labels = {
   veg: "Vegetarian",
   nonveg: "Non-veg",
@@ -22,15 +44,14 @@ export const labels = {
 }
 export const allCities = ["Bengaluru", "Delhi", "Mumbai", "Pune", "Chennai", "Hyderabad"]
 export const allergies = ["peanut", "tree_nut", "dairy", "soy", "gluten", "shellfish", "egg"]
-export const hour = Number(
-  new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
-    hourCycle: "h23",
-    timeZone: "Asia/Kolkata",
-  }).format(new Date()),
-)
-export const meal =
-  hour < 5
+const indiaHour = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  hourCycle: "h23",
+  timeZone: "Asia/Kolkata",
+})
+export function mealAt(now: Date) {
+  const hour = Number(indiaHour.format(now))
+  return hour < 5
     ? "late-night snack"
     : hour < 11
       ? "breakfast"
@@ -39,6 +60,7 @@ export const meal =
         : hour < 19
           ? "evening snack"
           : "dinner"
+}
 export async function api<T = unknown>(
   path: string,
   data?: unknown,

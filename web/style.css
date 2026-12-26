@@ -607,6 +607,7 @@ summary {
 }
 .trace small {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 .choice {
   display: flex;

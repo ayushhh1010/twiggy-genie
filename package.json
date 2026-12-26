@@ -12,6 +12,7 @@
     "start": "tsx server/main.ts",
     "test": "tsx --test tests/*.test.ts",
     "test:voice": "tsx scripts/voice-ui.ts",
+    "test:cart": "tsx scripts/cart-ui.ts",
     "eval": "tsx scripts/eval.ts",
     "eval:groq": "tsx scripts/eval.ts --groq",
     "eval:dialogues": "tsx scripts/dialogues.ts",

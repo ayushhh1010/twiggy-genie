@@ -65,6 +65,10 @@ With Groq enabled, Genie sends the current request and cart item names and quant
 
 ## Unavailable dishes and budget corrections
 
+An explicit spending ceiling is combined with the strictest existing cart limit before model inference. If an existing cart receives an unclear budget revision, the account transaction records `needsBudget`, invalidates outstanding checkout approvals and pauses preview and positive cart edits. A numeric answer in Genie can resolve the hold. A subsequent chat reset, external preview, group addition or bare “yes” cannot resolve it. Removing the final item resets cart-specific restrictions. Profile limits still apply to the next basket.
+
+Reaction statements such as “Dairy makes me sick” feed the same exclusion checks as explicit allergies. When the subject includes an ingredient the catalogue cannot verify, the cart retains its separate dietary hold. Cart-edit errors in the browser are tied to the cart version that produced them, so a newer HTTP or SSE snapshot dismisses stale warnings.
+
 When a constrained search returns no candidates, Genie checks the price floor through the same authenticated catalogue tools. Removing the price filter for this calculation leaves diet, allergens, location, open status, spice, rating and ETA in place. Above-limit dishes from that diagnostic call never become choice buttons. Genie uses the remaining cart budget and requested number of servings to calculate what can be offered.
 
 If a different dish fits, Genie labels it as an alternative and shows the quantity, line total and declared allergens. A plain yes cannot pick an option. If the price floor also rules out substitutes, Genie asks for a revised quantity or price limit. Revising a single constraint preserves the other filters. The saved profile budget remains a hard limit. A specific selection triggers the usual transactional cart checks against current prices. Only a subsequent checkout preview arms confirmation. The versioned conversation state prevents selection from an obsolete cart.

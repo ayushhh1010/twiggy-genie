@@ -193,6 +193,7 @@ export type State = {
   lines: Line[]
   limits?: Limits
   unverifiedDiet?: boolean
+  needsBudget?: boolean
   version: number
   approval?: { digest: string; expires: number; snapshot: string; second: boolean }
   chat?: {
@@ -251,6 +252,7 @@ export function invalidate(a: Account) {
   if (!a.state.lines.length) {
     delete a.state.limits
     delete a.state.unverifiedDiet
+    delete a.state.needsBudget
   }
   delete a.state.approval
   delete a.state.chat
@@ -280,6 +282,7 @@ function limitViolation(c: Cart, a: Account) {
       (c.items.length ? "Clear this cart" : "Start a new chat") +
       " for a different request."
     )
+  if (a.state.needsBudget) return budgetQuestion
   const caps = c.limits
   if (!caps) return
   if (caps.max_price != null && c.total > caps.max_price)
@@ -310,6 +313,7 @@ function limitViolation(c: Cart, a: Account) {
       return "Cart conflicts with your dietary request. Remove or replace the conflicting items before checkout."
   }
 }
+export const budgetQuestion = "Checkout is paused. What is your new total budget in rupees?"
 export async function change(q: Query, a: Account, f: z.infer<typeof edit>) {
   if (f.constraints) f = { ...f, constraints: preferenceFilters(f.constraints) }
   if (f.version !== undefined && f.version !== a.state.version)

@@ -17,6 +17,9 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      - run: npx playwright-core install --with-deps chromium --only-shell
+      - run: npm run test:cart
+      - run: npm run test:voice
       - run: npm run eval
       - run: npm run eval:dialogues
       - run: npm run eval:recovery

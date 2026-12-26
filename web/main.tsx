@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, useCallback } from "react"
 import { createRoot } from "react-dom/client"
 import {
   MapPin,
@@ -35,7 +35,7 @@ import "@fontsource-variable/dm-sans"
 import "@fontsource-variable/bricolage-grotesque"
 import "./style.css"
 import { Dialog, ProfileForm, AccountForm } from "./forms"
-import { api, chat, labels, meal, type Snapshot, type Message } from "./common"
+import { api, chat, labels, mealAt, traceArguments, type Snapshot, type Message } from "./common"
 import { useVoice } from "./voice"
 import type { Output, Order } from "../server/commerce"
 
@@ -60,7 +60,14 @@ const money = (n: number) => "₹" + n.toLocaleString("en-IN")
 function App() {
   const [me, setMe] = useState<Snapshot>()
   const [panel, setPanel] = useState<Panel>()
-  const [error, notice] = useState("")
+  const [feedback, setFeedback] = useState<{ text: string; cartVersion?: number }>({ text: "" })
+  const notice = useCallback((text: string) => setFeedback({ text }), [])
+  // Cart failures describe one specific version. A local edit or an SSE
+  // update can supersede it without dismissing unrelated voice/form errors.
+  const error =
+    feedback.cartVersion === undefined || feedback.cartVersion === me?.cart.version
+      ? feedback.text
+      : ""
   const [input, setInput] = useState("")
   const [localOnly, setLocalOnly] = useState(() => localStorage.getItem("twiggy-local") === "true")
   const [messages, setMessages] = useState<Message[]>([])
@@ -137,17 +144,19 @@ function App() {
     }
   }
   async function adjust(id: string, n: number) {
+    const cartVersion = me?.cart.version
     try {
       await api("tools/add_to_cart", {
         dish_id: id,
         quantity: n,
         mode: "set",
-        version: me?.cart.version,
+        version: cartVersion,
       })
-      await refresh()
     } catch (e) {
-      fail(e as Error)
+      setFeedback({ text: (e as Error).message, cartVersion })
+      return
     }
+    await refresh().catch(fail)
   }
   async function share() {
     try {
@@ -170,6 +179,7 @@ function App() {
   const count = cart.items.reduce((sum, d) => sum + d.quantity, 0)
   const active = orders.filter((o) => !["DELIVERED", "CANCELLED"].includes(o.status))
   const newest = orders[0]
+  const meal = mealAt(new Date())
   const cards = [
     ["spicy", "Something spicy", "Under ₹300", "Order something spicy under ₹300"],
     ["light", "Light & fresh", "A lighter bite", "Find me a light " + meal + " under ₹300"],
@@ -417,11 +427,7 @@ function App() {
                             <div key={k}>
                               <strong>{t.name}</strong> · {t.summary ?? "Running…"}{" "}
                               {t.ms != null ? t.ms + " ms" : ""}
-                              <small>
-                                {Object.entries(t.args)
-                                  .map(([key, v]) => key + " = " + v)
-                                  .join(" · ")}
-                              </small>
+                              <small>{traceArguments(t.args)}</small>
                             </div>
                           ))}
                         </details>
