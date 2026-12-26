@@ -72,6 +72,22 @@ try {
   const stop = page.getByRole("button", { name: "Stop listening" })
   const cancel = page.getByRole("button", { name: "Cancel voice input" })
   const send = page.getByRole("button", { name: "Send message" })
+  // Speech callbacks arrive outside React's event handlers. Dispatch returning
+  // does not mean the controlled textarea has committed its next value yet.
+  // Require both the exact text and the right stage so an interim "yes"
+  // cannot be mistaken for an editable draft.
+  const expectDraft = async (value: string, recording = false) => {
+    await page.waitForFunction(
+      ({ value, recording }) => {
+        const field = document.querySelector<HTMLTextAreaElement>(
+          'textarea[aria-label="Message Genie"]',
+        )
+        return field?.readOnly === recording && field.value === value
+      },
+      { value, recording },
+    )
+    assert.equal(await draft.inputValue(), value)
+  }
   const checkDraft = async () => {
     assert.ok(
       await draft.evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientHeight >= 22),
@@ -101,7 +117,7 @@ try {
   await signal("listen")
   await page.getByText("Listening…").waitFor()
   await signal("partial", "a spicy vegetarian meal under three hundred rupees")
-  assert.equal(await draft.inputValue(), "a spicy vegetarian meal under three hundred rupees")
+  await expectDraft("a spicy vegetarian meal under three hundred rupees", true)
   assert.equal(await send.count(), 0)
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
   mkdirSync("tmp", { recursive: true })
@@ -120,13 +136,13 @@ try {
   await cancel.tap()
   await signal("result", "yes")
   await signal("end")
-  assert.equal(await draft.inputValue(), "order")
+  await expectDraft("order")
   for (const error of ["not-allowed", "network", "no-speech", "audio-capture"]) {
     await mic.tap()
     await signal(error)
     await page.getByRole("alert").waitFor()
     assert.ok(await mic.isEnabled())
-    assert.equal(await draft.inputValue(), "order")
+    await expectDraft("order")
   }
   await page.getByRole("button", { name: "Read aloud off" }).tap()
   await mic.tap()
@@ -134,7 +150,7 @@ try {
   await signal("partial", "a dosa")
   await signal("result", "a dosa under 300")
   await stop.tap()
-  assert.equal(await draft.inputValue(), "order a dosa under 300")
+  await expectDraft("order a dosa under 300")
   await checkDraft()
   assert.equal(sent, 0)
   await send.tap()
@@ -144,9 +160,15 @@ try {
   await mic.tap()
   assert.equal(await page.evaluate(() => sessionStorage.cancelled), "true")
   await signal("listen")
+  await page.getByText("Listening…").waitFor()
+  await signal("partial", "yes")
+  await expectDraft("yes", true)
+  assert.equal(await send.count(), 0)
+  assert.equal(sent, 1)
   await signal("result", "yes")
   await signal("end")
-  assert.equal(await draft.inputValue(), "yes")
+  await expectDraft("yes")
+  assert.ok(await send.isEnabled())
   assert.equal(sent, 1)
   await send.tap()
   await page.getByText(/Order placed!/).waitFor()
